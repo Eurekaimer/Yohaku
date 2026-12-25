@@ -3749,6 +3749,8 @@ class _ReaderPageState extends State<ReaderPage>
       shareGlass: true,
       archiveBackdrop: false,
       child: Stack(
+        // The article and chrome are positioned; the binding has no intrinsic size.
+        fit: StackFit.expand,
         children: [
           ReaderScreenBinding(
             state: widget.state,

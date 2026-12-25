@@ -2,6 +2,10 @@
 
 All notable changes to **Yohaku** are documented in this file.
 
+## 1.1.1
+
+- Fixed a blank reading screen when opening books in scrolling and paginated modes.
+
 ## 1.1.0 — Minimalist Reader & Architecture Slimming
 
 - **Zero haptic vibration**: Removed haptic feedback across the app, deleted `AppHapticsPlugin.kt`, and stripped `android.permission.VIBRATE` from Release manifests.
