@@ -8,10 +8,13 @@
 .pub/
 .fvm/flutter_sdk
 /build/
+/dist/
 /coverage/
 
 # Android / Gradle build artifacts
 /android/.gradle/
+/android/.kotlin/
+/android/app/.cxx/
 /android/build/
 /android/app/build/
 /android/local.properties

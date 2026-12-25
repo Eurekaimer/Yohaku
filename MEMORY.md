@@ -21,6 +21,11 @@
 - **Profile & Summary Cards**: Local-only custom display name & avatar (`UserProfileStore`) rendered into high-resolution monthly and yearly reading summary PNG cards (`ReadingSummaryCard`).
 - **Native Bridges**: `LocalTools.kt` supports `exportFile` (SAF `ACTION_CREATE_DOCUMENT`), `shareFile` (`FileProvider` + `ACTION_SEND`), and `importFile` (SAF `ACTION_OPEN_DOCUMENT` streaming up to 512 MiB). `BookImageStore.kt` saves illustrations and summary cards under `Pictures/Yohaku`.
 
+## Source & Releases
+- `lib/main.dart` starts the app. `lib/app/` holds Yohaku features, storage and theme; `lib/engine/` holds the local reader, parsers and platform bridges.
+- `pubspec.yaml` supplies Android version metadata for Settings → About automatically. Match `YohakuAppInfo` to it for backup metadata and offline host tests; both tests and builds reject drift.
+- `./release.sh` defaults to arm64. APKs: `dist/yohaku-v<version>-android-<abi>-release.apk` plus `.sha256`; `aapt2` rejects `INTERNET` and `VIBRATE`.
+
 ## Toolchain Notes (Local Dev Machine)
 - Flutter `3.50.4` (Dart `3.14.4`) at `~/flutter`
 - Android Gradle toolchain: Gradle `9.5.0`, AGP `9.3.1`, Kotlin `2.4.20`

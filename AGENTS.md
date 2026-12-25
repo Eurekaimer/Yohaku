@@ -26,32 +26,31 @@
 
 ```text
 lib/
-├── core/
-│   ├── storage/         # LocalNovelRepository, BookFileActions (SAF export/share, SHA-256)
-│   └── theme/           # YohakuColors, YohakuTypography, YohakuSpacing, buildYohakuTheme
-├── features/
-│   ├── shell/           # YohakuShell (flat 3-tab bottom bar)
-│   ├── library/         # YohakuLibraryPage, YohakuBookDetailPage
-│   ├── statistics/      # ReadingSession, ReadingSessionStore, YohakuAnnualHeatmap,
-│   │                    # YohakuStatisticsPage, ReadingSummaryCard
-│   ├── profile/         # UserProfileStore (local avatar & display name)
-│   ├── backup/          # YohakuDataPortability (JSON & ZIP export/import/merge)
-│   └── settings/        # YohakuSettingsPage
-├── pages.dart           # Offline ReaderPage core
-├── local_books.dart     # Local EPUB/TXT store & parser
-├── reader_*.dart        # Pagination, vertical/horizontal text, scroll stream, annotations
-└── main.dart            # Parallel offline startup & YohakuApp
+├── main.dart            # Parallel offline startup & YohakuApp
+├── app/
+│   ├── app_info.dart    # YohakuAppInfo: version and build
+│   ├── storage/         # LocalNovelRepository, BookFileActions
+│   ├── theme/           # Colors, typography, spacing
+│   ├── shell/           # YohakuShell
+│   ├── library/         # Library and book details
+│   ├── statistics/      # Sessions, heatmap and summary cards
+│   ├── profile/         # Local avatar & display name
+│   ├── backup/          # JSON & ZIP export/import/merge
+│   └── settings/        # Preferences and About
+└── engine/              # ReaderPage, book storage, parsing, layout, platform bridges
 ```
 
 ## Development & Verification Commands
 
 ```bash
 flutter pub get
-dart format --output=none --set-exit-if-changed lib/core lib/features test
+dart format --output=none --set-exit-if-changed lib/app test
 flutter analyze --no-fatal-infos
 flutter test
-flutter build apk --release --target-platform android-arm64
+./release.sh arm64
 ```
+
+Set `version:` in `pubspec.yaml` and match `lib/app/app_info.dart`. The release script and tests reject drift. Settings → About reads Android package metadata automatically. APKs go to `dist/yohaku-v<version>-android-<abi>-release.apk` with SHA-256 sidecars after checking for `INTERNET` and `VIBRATE`.
 
 ## Commit & PR Conventions
 

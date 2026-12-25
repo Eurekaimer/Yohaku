@@ -8,28 +8,29 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show MethodChannel, SystemChannels;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:yohaku/app_haptics.dart';
-import 'package:yohaku/book_documents.dart';
-import 'package:yohaku/catalog.dart';
-import 'package:yohaku/core/storage/book_file_actions.dart';
-import 'package:yohaku/core/storage/local_novel_repository.dart';
-import 'package:yohaku/core/theme/app_theme.dart';
-import 'package:yohaku/features/library/book_detail_page.dart';
-import 'package:yohaku/features/library/library_page.dart';
-import 'package:yohaku/features/profile/user_profile_store.dart';
-import 'package:yohaku/features/settings/settings_page.dart';
-import 'package:yohaku/features/shell/yohaku_shell.dart';
-import 'package:yohaku/features/statistics/reading_session.dart';
-import 'package:yohaku/features/statistics/reading_session_store.dart';
-import 'package:yohaku/features/statistics/statistics_page.dart';
-import 'package:yohaku/features/statistics/yohaku_heatmap.dart';
-import 'package:yohaku/haptic_preferences.dart';
-import 'package:yohaku/library_state.dart';
-import 'package:yohaku/local_books.dart';
+import 'package:yohaku/engine/app_haptics.dart';
+import 'package:yohaku/engine/book_documents.dart';
+import 'package:yohaku/engine/catalog.dart';
+import 'package:yohaku/app/storage/book_file_actions.dart';
+import 'package:yohaku/app/storage/local_novel_repository.dart';
+import 'package:yohaku/app/theme/app_theme.dart';
+import 'package:yohaku/app/library/book_detail_page.dart';
+import 'package:yohaku/app/library/library_page.dart';
+import 'package:yohaku/app/profile/user_profile_store.dart';
+import 'package:yohaku/app/settings/settings_page.dart';
+import 'package:yohaku/app/shell/yohaku_shell.dart';
+import 'package:yohaku/app/statistics/reading_session.dart';
+import 'package:yohaku/app/statistics/reading_session_store.dart';
+import 'package:yohaku/app/statistics/statistics_page.dart';
+import 'package:yohaku/app/statistics/yohaku_heatmap.dart';
+import 'package:yohaku/engine/haptic_preferences.dart';
+import 'package:yohaku/engine/library_state.dart';
+import 'package:yohaku/engine/local_books.dart';
+import 'package:yohaku/engine/local_platform.dart';
 import 'package:yohaku/main.dart' show YohakuApp;
-import 'package:yohaku/reader_preferences.dart';
-import 'package:yohaku/reader_tools.dart';
-import 'package:yohaku/reading_activity.dart';
+import 'package:yohaku/engine/reader_preferences.dart';
+import 'package:yohaku/engine/reader_tools.dart';
+import 'package:yohaku/engine/reading_activity.dart';
 
 Widget _wrapApp(Widget home, {Brightness brightness = Brightness.light}) {
   return MaterialApp(
@@ -1063,6 +1064,12 @@ void main() {
     testWidgets('renders Settings header and all 5 grouped sections', (
       tester,
     ) async {
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        LocalPlatform.channel,
+        (call) async => call.method == 'getAppVersion'
+            ? {'version': '2.3.4', 'buildNumber': 42}
+            : null,
+      );
       await tester.pumpWidget(
         _wrapApp(
           YohakuSettingsPage(
@@ -1088,6 +1095,12 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text(section), findsOneWidget);
       }
+      await tester.scrollUntilVisible(
+        find.text('v2.3.4 (42)'),
+        100,
+        scrollable: _verticalScrollableFinder(),
+      );
+      expect(find.text('v2.3.4 (42)'), findsOneWidget);
     });
 
     testWidgets('switching Appearance theme updates libraryState.theme', (

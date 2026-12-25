@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 
+import '../app_info.dart';
 import '../statistics/reading_session.dart';
 
 /// Strategy for resolving conflicts when importing records that already exist
@@ -976,7 +977,7 @@ class YohakuExportPayload {
   const YohakuExportPayload({
     this.schemaVersion = YohakuDataPortability.currentSchemaVersion,
     this.format = YohakuDataPortability.formatId,
-    this.appVersion = '1.0.0',
+    this.appVersion = YohakuAppInfo.version,
     required this.exportedAt,
     required this.timezone,
     required this.mode,
@@ -1250,7 +1251,7 @@ class YohakuDataPortability {
     List<BookReadingMeta> bookMetas = const <BookReadingMeta>[],
     List<YohakuExportBookmark> bookmarks = const <YohakuExportBookmark>[],
     YohakuExportSettings? settings,
-    String appVersion = '1.0.0',
+    String appVersion = YohakuAppInfo.version,
     DateTime? exportedAt,
     String? timezone,
     DateTime? statisticsReferenceDate,
@@ -1305,7 +1306,7 @@ class YohakuDataPortability {
     Map<String, File>? coverFiles,
     Map<String, ({String fileName, Uint8List bytes})>? bookFileBytes,
     Map<String, ({String extension, Uint8List bytes})>? coverBytes,
-    String appVersion = '1.0.0',
+    String appVersion = YohakuAppInfo.version,
     DateTime? exportedAt,
     String? timezone,
     DateTime? statisticsReferenceDate,
@@ -1490,7 +1491,7 @@ class YohakuDataPortability {
     Map<String, File>? coverFiles,
     Map<String, ({String fileName, Uint8List bytes})>? bookFileBytes,
     Map<String, ({String extension, Uint8List bytes})>? coverBytes,
-    String appVersion = '1.0.0',
+    String appVersion = YohakuAppInfo.version,
     DateTime? exportedAt,
     String? timezone,
     DateTime? statisticsReferenceDate,

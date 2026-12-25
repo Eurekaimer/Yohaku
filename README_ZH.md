@@ -33,11 +33,15 @@
 
 ```bash
 flutter pub get
-dart format --output=none --set-exit-if-changed lib/core lib/features test
+dart format --output=none --set-exit-if-changed lib/app test
 flutter analyze --no-fatal-infos
 flutter test
-flutter build apk --release --target-platform android-arm64
+./release.sh arm64
 ```
+
+`lib/main.dart` 是应用入口，`lib/app/` 包含各功能模块、主题与存储，`lib/engine/` 包含本地阅读引擎与解析器。「设置 → 关于」自动读取由 `pubspec.yaml` 决定的 Android 安装包版本号和构建号。测试与发布脚本会校验 `YohakuAppInfo` 是否与之匹配。
+
+`./release.sh` 支持 `arm64`（默认）、`arm32`、`universal`、`aab` 和 `all`（arm64、通用包和 AAB）。脚本用 `aapt2` 检查 APK 不含 `INTERNET` 和 `VIBRATE` 权限，输出 `dist/yohaku-v<version>-android-<abi>-release.apk` 或 `dist/yohaku-v<version>-android-release.aab` 及对应的 `.sha256` 校验文件。
 
 ## 文档
 

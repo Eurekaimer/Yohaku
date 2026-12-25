@@ -3,14 +3,14 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../catalog.dart';
-import '../../core/storage/book_file_actions.dart';
-import '../../core/storage/local_novel_repository.dart';
-import '../../core/theme/app_colors.dart';
-import '../../core/theme/app_spacing.dart';
-import '../../core/theme/app_typography.dart';
-import '../../library_state.dart';
-import '../../local_book_media.dart';
+import '../../engine/catalog.dart';
+import '../storage/book_file_actions.dart';
+import '../storage/local_novel_repository.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
+import '../theme/app_typography.dart';
+import '../../engine/library_state.dart';
+import '../../engine/local_book_media.dart';
 import '../statistics/reading_session.dart';
 import '../statistics/reading_session_store.dart';
 

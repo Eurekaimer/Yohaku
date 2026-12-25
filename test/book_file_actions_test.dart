@@ -4,7 +4,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:yohaku/core/storage/book_file_actions.dart';
+import 'package:yohaku/app/storage/book_file_actions.dart';
 
 void main() {
   group('BookFileActions.formatForName & mimeTypeForName', () {

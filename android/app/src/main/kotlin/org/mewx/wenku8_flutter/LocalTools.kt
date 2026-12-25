@@ -14,6 +14,7 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.util.concurrent.Executors
 import androidx.core.content.FileProvider
+import androidx.core.content.pm.PackageInfoCompat
 
 /** Local document export, file sharing, gallery save, and screen wake lock for Yohaku. */
 class LocalTools(private val activity: Activity) : MethodChannel.MethodCallHandler {
@@ -61,6 +62,14 @@ class LocalTools(private val activity: Activity) : MethodChannel.MethodCallHandl
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
+            "getAppVersion" -> {
+                @Suppress("DEPRECATION")
+                val pkg = activity.packageManager.getPackageInfo(activity.packageName, 0)
+                result.success(mapOf(
+                    "version" to pkg.versionName,
+                    "buildNumber" to PackageInfoCompat.getLongVersionCode(pkg),
+                ))
+            }
             "keepScreenOn" -> {
                 if (call.arguments == true) {
                     activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

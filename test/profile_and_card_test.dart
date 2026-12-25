@@ -3,12 +3,12 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:yohaku/catalog.dart';
-import 'package:yohaku/core/theme/app_theme.dart';
-import 'package:yohaku/features/profile/user_profile_store.dart';
-import 'package:yohaku/features/statistics/reading_session.dart';
-import 'package:yohaku/features/statistics/reading_session_store.dart';
-import 'package:yohaku/features/statistics/reading_summary_card.dart';
+import 'package:yohaku/engine/catalog.dart';
+import 'package:yohaku/app/theme/app_theme.dart';
+import 'package:yohaku/app/profile/user_profile_store.dart';
+import 'package:yohaku/app/statistics/reading_session.dart';
+import 'package:yohaku/app/statistics/reading_session_store.dart';
+import 'package:yohaku/app/statistics/reading_summary_card.dart';
 
 void main() {
   group('UserProfileStore', () {

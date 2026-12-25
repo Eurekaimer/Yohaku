@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 
 import 'app_typography.dart';
 import 'book_documents.dart';
-import 'core/theme/app_colors.dart';
-import 'core/theme/app_spacing.dart';
-import 'core/theme/app_typography.dart';
+import '../app/theme/app_colors.dart';
+import '../app/theme/app_spacing.dart';
+import '../app/theme/app_typography.dart';
 import 'library_state.dart';
 import 'user_fonts.dart';
 

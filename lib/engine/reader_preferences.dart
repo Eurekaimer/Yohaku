@@ -1,6 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'core/theme/app_colors.dart';
+import '../app/theme/app_colors.dart';
 
 const minimumReaderFontSize = 10.0;
 const maximumReaderFontSize = 27.0;

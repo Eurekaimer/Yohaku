@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:yohaku/features/statistics/reading_session.dart';
-import 'package:yohaku/features/statistics/reading_session_store.dart';
-import 'package:yohaku/features/statistics/yohaku_heatmap.dart';
+import 'package:yohaku/app/statistics/reading_session.dart';
+import 'package:yohaku/app/statistics/reading_session_store.dart';
+import 'package:yohaku/app/statistics/yohaku_heatmap.dart';
 
 ReadingSession _makeSession({
   required String id,

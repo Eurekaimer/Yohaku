@@ -30,11 +30,15 @@ Requirements: Flutter SDK (`>= 3.50`, Dart `^3.11.3`), JDK 21, Android SDK (`com
 
 ```bash
 flutter pub get
-dart format --output=none --set-exit-if-changed lib/core lib/features test
+dart format --output=none --set-exit-if-changed lib/app test
 flutter analyze --no-fatal-infos
 flutter test
-flutter build apk --release --target-platform android-arm64
+./release.sh arm64
 ```
+
+`lib/main.dart` starts Yohaku. App features, theme and storage live in `lib/app/`; the local reader and parsers live in `lib/engine/`. Settings → About automatically shows the installed Android version and build from `pubspec.yaml`. Tests and release builds check that `YohakuAppInfo` matches.
+
+`./release.sh` accepts `arm64` (default), `arm32`, `universal`, `aab`, or `all` (arm64, universal and bundle). It checks APKs for `INTERNET` and `VIBRATE` with `aapt2`, then writes `dist/yohaku-v<version>-android-<abi>-release.apk` or `dist/yohaku-v<version>-android-release.aab` with a `.sha256` checksum.
 
 ## Documentation
 

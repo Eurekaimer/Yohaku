@@ -4,17 +4,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:path_provider/path_provider.dart';
 
-import '../../catalog.dart';
-import '../../core/storage/book_file_actions.dart';
-import '../../core/storage/local_novel_repository.dart';
-import '../../core/theme/app_colors.dart';
-import '../../core/theme/app_spacing.dart';
-import '../../core/theme/app_typography.dart';
-import '../../font_settings_page.dart';
-import '../../library_state.dart';
-import '../../local_book_media.dart';
-import '../../local_platform.dart';
-import '../../reader_preferences.dart';
+import '../../engine/catalog.dart';
+import '../storage/book_file_actions.dart';
+import '../storage/local_novel_repository.dart';
+import '../theme/app_colors.dart';
+import '../theme/app_spacing.dart';
+import '../theme/app_typography.dart';
+import '../../engine/font_settings_page.dart';
+import '../../engine/library_state.dart';
+import '../../engine/local_book_media.dart';
+import '../../engine/local_platform.dart';
+import '../../engine/reader_preferences.dart';
+import '../app_info.dart';
 import '../backup/yohaku_data_portability.dart';
 import '../profile/user_profile_store.dart';
 import '../statistics/reading_session.dart';
@@ -45,7 +46,7 @@ class YohakuSettingsPage extends StatefulWidget {
 }
 
 class _YohakuSettingsPageState extends State<YohakuSettingsPage> {
-  static const String _appVersion = '1.0.0';
+  String _displayVersion = YohakuAppInfo.displayVersion;
   static const List<int> _idleTimeoutOptions = <int>[0, 5, 10, 15, 30];
 
   bool _busy = false;
@@ -61,6 +62,15 @@ class _YohakuSettingsPageState extends State<YohakuSettingsPage> {
   void initState() {
     super.initState();
     _stateListenable = _buildStateListenable();
+    _loadVersion();
+  }
+
+  Future<void> _loadVersion() async {
+    final installed = await YohakuAppInfo.resolveInstalled();
+    final display = 'v${installed.version} (${installed.buildNumber})';
+    if (mounted && display != _displayVersion) {
+      setState(() => _displayVersion = display);
+    }
   }
 
   @override
@@ -323,7 +333,6 @@ class _YohakuSettingsPageState extends State<YohakuSettingsPage> {
           bookMetas: bundle.bookMetas,
           bookmarks: bundle.bookmarks,
           settings: bundle.settings,
-          appVersion: _appVersion,
           exportedAt: now,
         );
         final exported = await LocalPlatform.exportBackup(jsonText, fileName);
@@ -360,7 +369,6 @@ class _YohakuSettingsPageState extends State<YohakuSettingsPage> {
           settings: bundle.settings,
           bookFiles: bundle.bookFiles,
           coverFiles: bundle.coverFiles,
-          appVersion: _appVersion,
           exportedAt: now,
         );
         final exported = await LocalPlatform.exportFile(
@@ -1340,7 +1348,7 @@ class _YohakuSettingsPageState extends State<YohakuSettingsPage> {
                 _infoRow(
                   colors: colors,
                   title: '应用版本',
-                  trailingText: 'Yohaku $_appVersion',
+                  trailingText: _displayVersion,
                 ),
                 _hairline(colors),
                 _navigationRow(
@@ -1349,7 +1357,7 @@ class _YohakuSettingsPageState extends State<YohakuSettingsPage> {
                   onTap: () => showLicensePage(
                     context: context,
                     applicationName: 'Yohaku',
-                    applicationVersion: _appVersion,
+                    applicationVersion: _displayVersion,
                     applicationLegalese:
                         'Copyright © 2026 Eurekaimer · GNU GPL-3.0-or-later',
                   ),

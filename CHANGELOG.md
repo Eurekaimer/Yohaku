@@ -2,6 +2,12 @@
 
 All notable changes to **Yohaku** are documented in this file.
 
+## 1.2.0
+
+- Settings → About now shows the installed Android version and build automatically from `pubspec.yaml`. Backup metadata uses the same release version.
+- Kept `lib/main.dart` as the entry point and separated Yohaku features in `lib/app/` from the local reader in `lib/engine/`.
+- Standardized local and CI builds with `./release.sh`, SHA-256 checksums and `INTERNET`/`VIBRATE` permission checks. APKs use `dist/yohaku-v<version>-android-<abi>-release.apk`.
+
 ## 1.1.1
 
 - Fixed a blank reading screen when opening books in scrolling and paginated modes.

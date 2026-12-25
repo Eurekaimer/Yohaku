@@ -18,6 +18,22 @@ abstract final class LocalPlatform {
   static bool get fileActions => android || ios || harmony;
   static bool get storageDiagnostics => android || ios || harmony;
   static bool get volumePaging => android || harmony;
+
+  static Future<({String version, int buildNumber})?> getAppVersion() async {
+    if (!android) return null;
+    try {
+      final info = await channel.invokeMapMethod<String, Object?>('getAppVersion');
+      if (info case {'version': String version, 'buildNumber': int buildNumber}) {
+        return (version: version, buildNumber: buildNumber);
+      }
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+    return null;
+  }
+
   static Future<bool> exportBackup(String text, String name) async =>
       await channel.invokeMethod<bool>('exportBackup', {
         'text': text,

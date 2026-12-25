@@ -1,6 +1,6 @@
-import '../../book_search.dart';
-import '../../catalog.dart';
-import '../../local_books.dart';
+import '../../engine/book_search.dart';
+import '../../engine/catalog.dart';
+import '../../engine/local_books.dart';
 
 /// Purely offline [NovelRepository] backed exclusively by [LocalBookStore].
 ///

@@ -6,10 +6,10 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart'
     show MissingPluginException, PlatformException;
 
-import '../../book_documents.dart';
-import '../../catalog.dart';
-import '../../local_books.dart';
-import '../../local_platform.dart';
+import '../../engine/book_documents.dart';
+import '../../engine/catalog.dart';
+import '../../engine/local_books.dart';
+import '../../engine/local_platform.dart';
 
 /// Metadata describing a genuine, app-managed original book file on disk.
 class BookFileInfo {
