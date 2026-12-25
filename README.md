@@ -4,6 +4,12 @@
 
 A quiet, minimalist, offline-first personal e-book reader for Android — built around typography, breathing room, and full user ownership of books and reading data.
 
+<p align="center">
+  <a href="docs/yohaku-preview.webp"><img src="docs/yohaku-preview.webp" width="540" alt="Yohaku: cover grid, detailed rows, text list, book details, statistics, settings, card options, monthly and yearly exports"></a>
+</p>
+
+<p align="center"><sub>Sample library and reading history · Click to enlarge</sub></p>
+
 ## Core Principles
 
 - **Offline-first & local-only**: Release builds declare zero `INTERNET` permission. No accounts, no online bookshop, no cloud sync, no telemetry, and no startup network calls.
@@ -20,8 +26,8 @@ A quiet, minimalist, offline-first personal e-book reader for Android — built 
 
 Three quiet top-level views plus a full-screen reader:
 
-1. **Library** — Minimalist vertical list with covers (or typographic placeholders), hairline progress bar, local search (title/author/filename), sort & status filter, local import, and original file export/share.
-2. **Statistics** — Reading duration metrics (today / week / month / year / total / streaks), annual GitHub-style heatmap with year selector, full reading session editor, and monthly/yearly reading summary card export.
+1. **Library** — Switch between a cover grid, detailed rows and a text-only list. Your choice is remembered. Search by title, author or filename, sort and filter by status, or import, export and share local books.
+2. **Statistics** — See this month’s finished books above the annual heatmap, track reading time and streaks, and edit individual sessions. Monthly and yearly cards let you choose finished and in-progress covers, group a year by month, and adjust or hide the ranking by reading time.
 3. **Settings** — Flat grouped settings for Profile, Appearance, Reading defaults, Library management, Data export/import, and About/Licenses.
 
 ## Building from Source
