@@ -496,7 +496,7 @@ class YohakuBookDetailPage extends StatefulWidget {
 }
 
 class _YohakuBookDetailPageState extends State<YohakuBookDetailPage> {
-  BookFileInfo? _fileInfo;
+  BookStorageLocation? _fileInfo;
   bool _loadingFileInfo = true;
   bool _exporting = false;
   bool _sharing = false;
@@ -556,11 +556,12 @@ class _YohakuBookDetailPageState extends State<YohakuBookDetailPage> {
 
   Future<void> _loadFileInfo() async {
     if (mounted) setState(() => _loadingFileInfo = true);
-    final info = await BookFileActions.inspectOriginalFile(
+    final id = widget.novel.id;
+    final info = await BookFileActions.inspectStorageLocation(
       widget.repository.local,
-      widget.novel.id,
+      id,
     );
-    if (!mounted) return;
+    if (!mounted || widget.novel.id != id) return;
     setState(() {
       _fileInfo = info;
       _loadingFileInfo = false;
@@ -688,9 +689,47 @@ class _YohakuBookDetailPageState extends State<YohakuBookDetailPage> {
     );
   }
 
-  String _shortSha256(String digest) {
-    if (digest.length <= 20) return digest;
-    return '${digest.substring(0, 12)}…${digest.substring(digest.length - 8)}';
+  Widget _copyableDetail(String label, String? value, YohakuColors colors) {
+    if (value == null || value.isEmpty) {
+      return _FileDetailRow(label: label, value: '—', colors: colors);
+    }
+    Future<void> copy() async {
+      await Clipboard.setData(ClipboardData(text: value));
+      _showSnackBar('已复制$label');
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: YohakuSpacing.sm),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label,
+                  style: YohakuTypography.caption(colors.mutedText),
+                ),
+              ),
+              IconButton(
+                tooltip: '复制$label',
+                onPressed: copy,
+                icon: Icon(
+                  Icons.copy_outlined,
+                  size: 16,
+                  color: colors.secondaryText,
+                ),
+              ),
+            ],
+          ),
+          SelectableText(
+            value,
+            onTap: copy,
+            style: YohakuTypography.monoSmall(colors.secondaryText, size: 12.5),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -1025,65 +1064,44 @@ class _YohakuBookDetailPageState extends State<YohakuBookDetailPage> {
                 style: YohakuTypography.caption(colors.mutedText),
               ),
             )
-          else if (_fileInfo == null)
-            Container(
-              padding: const EdgeInsets.all(YohakuSpacing.md),
-              decoration: BoxDecoration(
-                border: Border.all(
-                  color: colors.divider,
-                  width: YohakuSpacing.hairline,
-                ),
-                borderRadius: BorderRadius.circular(YohakuSpacing.radiusSubtle),
-              ),
-              child: Text(
-                BookFileActions.missingOriginalMessage,
-                style: YohakuTypography.caption(colors.secondaryText),
-              ),
-            )
-          else ...[
+          else if (_fileInfo case final info?) ...[
+            _FileDetailRow(label: '存储方式', value: info.mode, colors: colors),
             _FileDetailRow(
               label: '原文件名',
-              value: _fileInfo!.fileName,
+              value: info.fileName.isEmpty ? '—' : info.fileName,
               colors: colors,
             ),
-            Divider(
-              height: YohakuSpacing.hairline,
-              thickness: YohakuSpacing.hairline,
-              color: colors.divider,
-            ),
+            _copyableDetail('完整保存路径', info.path, colors),
+            Divider(height: YohakuSpacing.hairline, color: colors.divider),
             _FileDetailRow(
-              label: '文件格式',
-              value: _fileInfo!.format.isEmpty
-                  ? 'UNKNOWN'
-                  : _fileInfo!.format.toUpperCase(),
-              colors: colors,
-            ),
-            Divider(
-              height: YohakuSpacing.hairline,
-              thickness: YohakuSpacing.hairline,
-              color: colors.divider,
-            ),
-            _FileDetailRow(
-              label: '文件大小',
-              value: yohakuFormatFileSize(_fileInfo!.sizeBytes),
-              colors: colors,
-            ),
-            Divider(
-              height: YohakuSpacing.hairline,
-              thickness: YohakuSpacing.hairline,
-              color: colors.divider,
-            ),
-            InkWell(
-              onTap: () async {
-                await Clipboard.setData(ClipboardData(text: _fileInfo!.sha256));
-                _showSnackBar('已复制完整 SHA-256 指纹');
+              label: '文件状态',
+              value: switch (info.exists) {
+                true => '可用',
+                false => '不存在或无法访问',
+                null => '无法确认',
               },
-              child: _FileDetailRow(
-                label: 'SHA-256',
-                value: _shortSha256(_fileInfo!.sha256),
-                trailingIcon: Icons.copy_outlined,
-                colors: colors,
-              ),
+              colors: colors,
+            ),
+            _FileDetailRow(
+              label: '格式',
+              value: info.format.isEmpty ? '—' : info.format.toUpperCase(),
+              colors: colors,
+            ),
+            _FileDetailRow(
+              label: '大小',
+              value: info.sizeBytes == null
+                  ? '—'
+                  : yohakuFormatFileSize(info.sizeBytes!),
+              colors: colors,
+            ),
+            _copyableDetail('SHA-256', info.sha256, colors),
+            Text(
+              info.linked
+                  ? '外部文件由原存储位置管理，移动或删除后链接可能失效。大小与指纹以导入记录为准。'
+                  : info.exists == true
+                  ? 'Android 应用私有目录无法由第三方文件管理器直接浏览。点击「导出原文件」可将副本保存到 Download 或 Documents。'
+                  : BookFileActions.missingOriginalMessage,
+              style: YohakuTypography.caption(colors.secondaryText),
             ),
           ],
         ],
@@ -1371,13 +1389,11 @@ class _FileDetailRow extends StatelessWidget {
     required this.label,
     required this.value,
     required this.colors,
-    this.trailingIcon,
   });
 
   final String label;
   final String value;
   final YohakuColors colors;
-  final IconData? trailingIcon;
 
   @override
   Widget build(BuildContext context) {
@@ -1397,21 +1413,12 @@ class _FileDetailRow extends StatelessWidget {
             child: Text(
               value,
               textAlign: TextAlign.right,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
               style: YohakuTypography.monoSmall(
                 colors.secondaryText,
                 size: 12.5,
               ),
             ),
           ),
-          if (trailingIcon != null) ...[
-            const SizedBox(width: 6),
-            Padding(
-              padding: const EdgeInsets.only(top: 1),
-              child: Icon(trailingIcon, size: 14, color: colors.mutedText),
-            ),
-          ],
         ],
       ),
     );

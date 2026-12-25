@@ -1,6 +1,7 @@
 package org.mewx.wenku8_flutter
 
 import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
 import android.view.KeyEvent
 import io.flutter.embedding.android.FlutterActivity
@@ -8,26 +9,16 @@ import io.flutter.embedding.engine.FlutterEngine
 
 /** Stable Flutter host activity for Yohaku. */
 class ReaderActivity : FlutterActivity() {
-    private var refreshRate: HighRefreshRateController? = null
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        ReaderWindowLayout.apply(window)
-        refreshRate = HighRefreshRateController(this) {
-            (flutterEngine?.plugins?.get(FrameRatePlugin::class.java) as? FrameRatePlugin)?.onRequestChanged()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            splashScreen.setOnExitAnimationListener { it.remove() }
         }
-    }
-
-    internal fun frameRateStatus(): HighRefreshRateController.Status? = refreshRate?.status()
-
-    override fun onResume() {
-        super.onResume()
-        refreshRate?.start()
+        ReaderWindowLayout.apply(window)
     }
 
     override fun onPause() {
         (flutterEngine?.plugins?.get(ReaderControlsPlugin::class.java) as? ReaderControlsPlugin)?.suspend()
-        refreshRate?.stop()
         super.onPause()
     }
 
@@ -40,7 +31,6 @@ class ReaderActivity : FlutterActivity() {
         if (hasFocus) {
             ReaderWindowLayout.apply(window)
             window.decorView.requestApplyInsets()
-            refreshRate?.refresh()
         }
     }
 
@@ -48,17 +38,10 @@ class ReaderActivity : FlutterActivity() {
         super.onConfigurationChanged(newConfig)
         ReaderWindowLayout.apply(window)
         window.decorView.requestApplyInsets()
-        refreshRate?.refresh()
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         attachWenkuEnginePlugins(flutterEngine)
-    }
-
-    override fun onDestroy() {
-        refreshRate?.stop()
-        refreshRate = null
-        super.onDestroy()
     }
 }

@@ -1,23 +1,35 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show MethodChannel, SystemChannels;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:yohaku/app_haptics.dart';
+import 'package:yohaku/book_documents.dart';
 import 'package:yohaku/catalog.dart';
+import 'package:yohaku/core/storage/book_file_actions.dart';
 import 'package:yohaku/core/storage/local_novel_repository.dart';
 import 'package:yohaku/core/theme/app_theme.dart';
+import 'package:yohaku/features/library/book_detail_page.dart';
 import 'package:yohaku/features/library/library_page.dart';
+import 'package:yohaku/features/profile/user_profile_store.dart';
 import 'package:yohaku/features/settings/settings_page.dart';
 import 'package:yohaku/features/shell/yohaku_shell.dart';
 import 'package:yohaku/features/statistics/reading_session.dart';
 import 'package:yohaku/features/statistics/reading_session_store.dart';
 import 'package:yohaku/features/statistics/statistics_page.dart';
 import 'package:yohaku/features/statistics/yohaku_heatmap.dart';
+import 'package:yohaku/haptic_preferences.dart';
 import 'package:yohaku/library_state.dart';
 import 'package:yohaku/local_books.dart';
+import 'package:yohaku/main.dart' show YohakuApp;
+import 'package:yohaku/reader_preferences.dart';
+import 'package:yohaku/reader_tools.dart';
+import 'package:yohaku/reading_activity.dart';
 
 Widget _wrapApp(Widget home, {Brightness brightness = Brightness.light}) {
   return MaterialApp(
@@ -113,6 +125,198 @@ void main() {
     }
   });
 
+  test('old reader themes and effects keep the rest of the layout', () {
+    for (final paper in ['milk', 'parchment', 'sage', 'night', 'system']) {
+      for (final effect in [
+        'staggered',
+        'fade',
+        'cover',
+        'paper',
+        'slide',
+        'none',
+      ]) {
+        final prefs = ReaderPreferences.fromJson({
+          'paper': paper,
+          'pageEffect': effect,
+          'mode': 'vertical',
+          'backgroundImage': 'paper_123.png',
+          'margin': 37,
+        });
+        expect(prefs.mode, ReaderMode.vertical);
+        expect(prefs.margin, 37);
+        expect(prefs.darkPaper(false), paper == 'night');
+        expect(prefs.darkPaper(true), paper == 'night' || paper == 'system');
+        expect(
+          prefs.pageEffect,
+          effect == 'none' ? ReaderPageEffect.none : ReaderPageEffect.slide,
+        );
+      }
+    }
+  });
+
+  test(
+    'legacy reading time aggregates installations before rounding each day',
+    () async {
+      const source = '0123456789abcdef0123456789abcdef';
+      final record = jsonEncode({
+        'version': 1,
+        'sourceId': source,
+        'startedAt': 1,
+        'sources': {
+          source: {
+            '2025-10-01': {
+              'milliseconds': 1800,
+              'books': [1],
+            },
+            '2025-10-02': {
+              'milliseconds': 900,
+              'books': [2],
+            },
+          },
+          '9876543210abcdef9876543210abcdef': {
+            '2025-10-01': {
+              'milliseconds': 500,
+              'books': [1],
+            },
+          },
+        },
+      });
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(legacyReadingActivityKey, record);
+      final restored = await LibraryState.load();
+      addTearDown(restored.dispose);
+      expect(restored.legacyTotalSeconds, 2);
+      expect(prefs.getString(legacyReadingActivityKey), record);
+      expect(legacyReadingSeconds('invalid'), 0);
+    },
+  );
+
+  testWidgets(
+    'flat reader sheets change paper and vertical page turning directly',
+    (tester) async {
+      final book = Novel(
+        id: 1001,
+        title: '示例',
+        author: '作者',
+        genre: '本地导入',
+        summary: '',
+        colors: const [Colors.black, Colors.white],
+        chapters: const [],
+        chapterCount: 1,
+        isComplete: true,
+      );
+      // Keep the preference write queue in the widget test's async zone.
+      libraryState.dispose();
+      libraryState = await LibraryState.load();
+      Future<void> open(ReaderToolsScope scope) async {
+        await tester.pumpWidget(
+          _wrapApp(
+            Scaffold(
+              body: ReaderTools(
+                scope: scope,
+                novel: book,
+                state: libraryState,
+                position: null,
+                onAddBookmark: () async => null,
+                onFontSize: (v) => libraryState.setFontSize(v),
+                onLineHeight: (v) => libraryState.setLineHeight(v),
+                onReset: () => libraryState.setReaderPreferences(
+                  const ReaderPreferences(),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> choose(String key) async {
+        final target = find.byKey(ValueKey(key));
+        await tester.ensureVisible(target);
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+      }
+
+      await open(ReaderToolsScope.appearance);
+      await choose('reader-paper-night');
+      expect(libraryState.readerPreferences.darkPaper(false), isTrue);
+      await choose('reader-paper-milk');
+      expect(libraryState.readerPreferences.darkPaper(true), isFalse);
+      await choose('reader-paper-system');
+      expect(libraryState.readerPreferences.darkPaper(true), isTrue);
+      await open(ReaderToolsScope.operations);
+      await choose('reader-mode-vertical');
+      await choose('reader-page-effect-none');
+      expect(libraryState.readerPreferences.pageEffect, ReaderPageEffect.none);
+      await choose('reader-page-effect-slide');
+      expect(libraryState.readerPreferences.pageEffect, ReaderPageEffect.slide);
+    },
+  );
+
+  testWidgets('reader routes are instant by default and can animate again', (
+    tester,
+  ) async {
+    final profile = UserProfileStore.inMemory();
+    addTearDown(profile.dispose);
+    await tester.pumpWidget(
+      YohakuApp(
+        state: libraryState,
+        repository: repository,
+        sessionStore: sessionStore,
+        profileStore: profile,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    MaterialPageRoute<void> open() {
+      final route = MaterialPageRoute<void>(
+        builder: (_) => const Scaffold(body: Text('详情')),
+      );
+      unawaited(navigator.push(route));
+      return route;
+    }
+
+    final first = open();
+    await tester.pump();
+    expect(first.animation!.isCompleted, isTrue);
+    expect(find.text('详情'), findsOneWidget);
+    navigator.pop();
+    await tester.pumpAndSettle();
+    await libraryState.setReduceMotion(false);
+    await tester.pumpAndSettle();
+    final second = open();
+    await tester.pump();
+    expect(second.animation!.isCompleted, isFalse);
+    await tester.pumpAndSettle();
+    expect(second.animation!.isCompleted, isTrue);
+  });
+
+  testWidgets('legacy enabled preferences cannot trigger platform feedback', (
+    tester,
+  ) async {
+    const channel = MethodChannel('org.mewx.wenku8_flutter/haptics');
+    const preferences = HapticPreferences(enabled: true);
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <String>[];
+    await tester.pumpWidget(
+      const HapticScope(preferences: preferences, child: SizedBox()),
+    );
+    for (final target in [channel, SystemChannels.platform]) {
+      messenger.setMockMethodCallHandler(target, (call) async {
+        calls.add(call.method);
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(target, null));
+    }
+    final context = tester.element(find.byType(SizedBox));
+    for (final cue in HapticCue.values) {
+      AppHaptics.play(context, cue);
+      AppHaptics.preview(context, cue, preferences: preferences);
+    }
+    await tester.pump();
+    expect(calls, isEmpty);
+  });
+
   group('YohakuShell', () {
     testWidgets(
       'renders all 3 tabs, switches cleanly, and preserves state via IndexedStack',
@@ -166,7 +370,161 @@ void main() {
     );
   });
 
+  testWidgets(
+    'detail shows exact copyable managed path and retains missing metadata',
+    (tester) async {
+      late Novel book;
+      await tester.runAsync(() async {
+        book = await _importSampleTxtBook(
+          store,
+          fileName: 'sample.txt',
+          title: '测试书',
+          author: '作者',
+          bodySeed: '正文',
+        );
+      });
+      final path = '${tempDir.absolute.path}/${book.id}/original';
+      await tester.pumpWidget(
+        _wrapApp(
+          YohakuBookDetailPage(
+            novel: book,
+            repository: repository,
+            libraryState: libraryState,
+            sessionStore: sessionStore,
+            onOpenReader: (_) {},
+          ),
+        ),
+      );
+      await tester.scrollUntilVisible(
+        find.text('原文件信息'),
+        250,
+        scrollable: _verticalScrollableFinder(),
+      );
+      for (
+        var i = 0;
+        i < 50 && find.text('正在读取原文件信息…').evaluate().isNotEmpty;
+        i++
+      ) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 5)),
+        );
+        await tester.pump();
+      }
+      await tester.scrollUntilVisible(
+        find.text('完整保存路径'),
+        100,
+        scrollable: _verticalScrollableFinder(),
+      );
+      expect(find.text('应用内受管副本'), findsOneWidget);
+      expect(find.text('sample.txt'), findsOneWidget);
+      expect(find.text(path), findsOneWidget);
+      final messenger = tester.binding.defaultBinaryMessenger;
+      String? copied;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = call.arguments['text'] as String;
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      await tester.ensureVisible(find.byTooltip('复制完整保存路径'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('复制完整保存路径'));
+      await tester.pumpAndSettle();
+      expect(copied, path);
+      expect(find.text('已复制完整保存路径'), findsOneWidget);
+      await tester.runAsync(() async {
+        await File(path).delete();
+        final missing = await BookFileActions.inspectStorageLocation(
+          store,
+          book.id,
+        );
+        expect(missing.mode, '缺少原文件');
+        expect(missing.path, path);
+        expect(missing.fileName, 'sample.txt');
+        expect(missing.exists, isFalse);
+        expect(
+          await BookFileActions.inspectOriginalFile(store, book.id),
+          isNull,
+        );
+      });
+    },
+  );
+
+  testWidgets('linked book retains external reference when access is lost', (
+    tester,
+  ) async {
+    const id = localBookIdStart + 13;
+    final directory = Directory('${tempDir.path}/$id')..createSync();
+    File('${directory.path}/book.json').writeAsStringSync(
+      jsonEncode({
+        'source': {
+          'name': 'linked.txt',
+          'linkedText': {'reference': 'ref', 'size': 200},
+        },
+      }),
+    );
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      BookDocuments.channel,
+      (call) async => {'path': 'content://local/linked.txt', 'readable': false},
+    );
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(BookDocuments.channel, null),
+    );
+    final info = await tester.runAsync(
+      () => BookFileActions.inspectStorageLocation(store, id),
+    );
+    expect(info!.mode, '外部文件链接');
+    expect(info.path, 'content://local/linked.txt');
+    expect(info.exists, isFalse);
+    expect(info.sizeBytes, 200);
+  });
+
   group('YohakuLibraryPage', () {
+    testWidgets('batch picker shows current file and summarizes all failures', (
+      tester,
+    ) async {
+      final messenger = tester.binding.defaultBinaryMessenger;
+      final second = Completer<Map<String, String>>();
+      messenger.setMockMethodCallHandler(BookDocuments.channel, (call) async {
+        if (call.method == 'pickBooks') {
+          return [
+            {'name': 'one.epub', 'error': '读取失败'},
+            {'name': 'two.txt', 'token': 'two'},
+          ];
+        }
+        if (call.method == 'stageImportBook') return second.future;
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(BookDocuments.channel, null),
+      );
+      await tester.pumpWidget(
+        _wrapApp(
+          Scaffold(
+            body: YohakuLibraryPage(
+              repository: repository,
+              libraryState: libraryState,
+              sessionStore: sessionStore,
+              onOpenReader: (_) {},
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byTooltip('导入本地书籍'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('导入中 (2/2)…'), findsOneWidget);
+      second.complete({'name': 'two.txt', 'error': '无法访问'});
+      await tester.pumpAndSettle();
+      expect(find.textContaining('失败 2 个'), findsOneWidget);
+      expect(find.textContaining('one.epub'), findsOneWidget);
+      expect(find.textContaining('two.txt'), findsOneWidget);
+    });
+
     testWidgets('empty library shows quiet empty state and import button', (
       tester,
     ) async {
@@ -186,6 +544,29 @@ void main() {
       expect(find.text('书库里还没有书'), findsOneWidget);
       expect(find.text('导入本地书籍'), findsOneWidget);
       expect(find.widgetWithText(OutlinedButton, '导入本地书籍'), findsOneWidget);
+    });
+
+    testWidgets('library sort survives reloading LibraryState', (tester) async {
+      libraryState.dispose();
+      libraryState = await LibraryState.load();
+      await tester.pumpWidget(
+        _wrapApp(
+          YohakuLibraryPage(
+            repository: repository,
+            libraryState: libraryState,
+            sessionStore: sessionStore,
+            onOpenReader: (_) {},
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(PopupMenuButton<YohakuLibrarySort>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('作者'));
+      await tester.pumpAndSettle();
+      final restored = await LibraryState.load();
+      addTearDown(restored.dispose);
+      expect(restored.librarySort, YohakuLibrarySort.author);
     });
 
     testWidgets(
@@ -459,6 +840,76 @@ void main() {
     );
 
     testWidgets(
+      'one row per book, chronological ranges, expand and delete a period',
+      (tester) async {
+        final today = DateTime(2026, 12, 25);
+        for (final (id, book, hour, minutes) in [
+          ('evening', '甲书', 21, 20),
+          ('morning', '甲书', 9, 25),
+          ('noon', '乙书', 12, 10),
+        ]) {
+          final start = today.add(Duration(hours: hour));
+          await sessionStore.addSession(
+            ReadingSession(
+              id: id,
+              bookId: 'custom:$book',
+              startedAt: start,
+              endedAt: start.add(Duration(minutes: minutes)),
+              durationSeconds: minutes * 60,
+              source: ReadingSessionSource.automatic,
+              createdAt: start,
+              updatedAt: start,
+            ),
+          );
+        }
+        await tester.pumpWidget(
+          _wrapApp(
+            Scaffold(
+              body: YohakuStatisticsPage(
+                sessionStore: sessionStore,
+                books: const [],
+                bookProgressOf: (_) => 0,
+                now: today,
+              ),
+            ),
+          ),
+        );
+        await tester.scrollUntilVisible(
+          find.text('乙书'),
+          250,
+          scrollable: _verticalScrollableFinder(),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('甲书'), findsOneWidget);
+        expect(
+          tester.getTopLeft(find.text('甲书')).dy,
+          lessThan(tester.getTopLeft(find.text('乙书')).dy),
+        );
+        expect(find.text('45m'), findsOneWidget);
+        expect(find.text('09:00–09:25 · 21:00–21:20'), findsOneWidget);
+        expect(find.byTooltip('编辑'), findsOneWidget);
+        await tester.tap(find.text('2 个时段'));
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.text('乙书'),
+          100,
+          scrollable: _verticalScrollableFinder(),
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('甲书'), findsOneWidget);
+        expect(find.byTooltip('编辑'), findsNWidgets(3));
+        expect(find.byTooltip('删除'), findsNWidgets(3));
+        await tester.tap(find.byTooltip('删除').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('删除'));
+        await tester.pumpAndSettle();
+        expect(find.text('2 个时段'), findsNothing);
+        expect(find.text('21:00–21:20'), findsOneWidget);
+        expect(sessionStore.sessions.map((s) => s.id), ['evening', 'noon']);
+      },
+    );
+
+    testWidgets(
       'displays sessions for selected date and updates live when sessionStore.addSession is called',
       (tester) async {
         final refNow = DateTime(2026, 12, 25, 21, 0);
@@ -655,6 +1106,17 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+
+      expect(libraryState.reduceMotion, isTrue);
+      final toggle = find.widgetWithText(Row, '关闭启动与页面过渡动画').first;
+      await tester.tap(
+        find.descendant(of: toggle, matching: find.byType(Switch)).first,
+      );
+      await tester.pumpAndSettle();
+      expect(libraryState.reduceMotion, isFalse);
+      final restored = await LibraryState.load();
+      expect(restored.reduceMotion, isFalse);
+      restored.dispose();
 
       // Switch to light theme.
       await tester.tap(find.textContaining('浅色'));

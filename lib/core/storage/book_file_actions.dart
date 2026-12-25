@@ -3,8 +3,10 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:crypto/crypto.dart';
-import 'package:flutter/services.dart' show PlatformException;
+import 'package:flutter/services.dart'
+    show MissingPluginException, PlatformException;
 
+import '../../book_documents.dart';
 import '../../catalog.dart';
 import '../../local_books.dart';
 import '../../local_platform.dart';
@@ -43,6 +45,32 @@ class BookFileInfo {
   final bool isCopiedOriginal;
 }
 
+/// Display metadata only; never grants permission to export a file.
+class BookStorageLocation {
+  const BookStorageLocation({
+    required this.path,
+    required this.fileName,
+    required this.linked,
+    required this.exists,
+    required this.sizeBytes,
+    required this.sha256,
+  });
+
+  final String path;
+  final String fileName;
+  final bool linked;
+  final bool? exists;
+  final int? sizeBytes;
+  final String? sha256;
+
+  String get format => BookFileActions.formatForName(fileName);
+  String get mode => linked
+      ? '外部文件链接'
+      : exists == true
+      ? '应用内受管副本'
+      : '缺少原文件';
+}
+
 /// Inspection, content-addressed deduplication, export, and sharing for
 /// app-managed original book files stored by [LocalBookStore].
 abstract final class BookFileActions {
@@ -76,6 +104,71 @@ abstract final class BookFileActions {
     final digest = await sha256.bind(File(path).openRead()).first;
     return digest.toString();
   });
+
+  static Future<BookStorageLocation> inspectStorageLocation(
+    LocalBookStore store,
+    int bookId,
+  ) async {
+    final root = store.directory.absolute.path;
+    final source = await _readBookSource(root, bookId);
+    final link = source?['linkedText'] ?? source?['linkedOriginal'];
+    final linked = link is Map || store.isLinkedBook(bookId);
+    final rawName = (link is Map ? link['name'] : null) ?? source?['name'];
+    final name = rawName is String
+        ? rawName.replaceAll('\\', '/').split('/').last
+        : '';
+    final digest = (link is Map ? link['digest'] : null) ?? source?['digest'];
+    String? hash = digest is String && _sha256Pattern.hasMatch(digest)
+        ? digest
+        : null;
+    final reference = link is Map ? link['reference'] : null;
+    var path = linked
+        ? (reference is String ? reference : '')
+        : '$root/$bookId/original';
+    bool? exists;
+    int? size;
+    if (linked) {
+      if (link is Map && link['size'] is int) size = link['size'] as int;
+      if (path.isNotEmpty) {
+        try {
+          final location = await BookDocuments.channel
+              .invokeMapMethod<String, dynamic>('linkedStorageLocation', {
+                'reference': path,
+              });
+          path = location?['path'] as String? ?? path;
+          exists = location?['readable'] as bool?;
+          final actual = location?['size'] as int?;
+          if (actual != null && actual != size) hash = null;
+          size = actual ?? size;
+        } on PlatformException {
+          exists = false;
+        } on MissingPluginException {
+          // Hosts without SAF can only show the saved reference.
+        }
+      }
+    } else {
+      final stat = await File(path).stat();
+      exists = stat.type == FileSystemEntityType.file && stat.size > 0;
+      if (exists) {
+        size = stat.size;
+        if (hash == null) {
+          try {
+            hash = await computeFileSha256(path);
+          } on FileSystemException {
+            exists = false;
+          }
+        }
+      }
+    }
+    return BookStorageLocation(
+      path: path,
+      fileName: name,
+      linked: linked,
+      exists: exists,
+      sizeBytes: size,
+      sha256: hash,
+    );
+  }
 
   /// Inspects `<bookDir>/original` inside [store] for [bookId].
   ///

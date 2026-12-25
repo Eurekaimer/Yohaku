@@ -11,9 +11,7 @@ import 'app_ui.dart';
 import 'app_window_insets.dart';
 import 'catalog.dart';
 import 'core/storage/local_novel_repository.dart';
-import 'core/theme/app_colors.dart';
 import 'core/theme/app_theme.dart';
-import 'core/theme/app_typography.dart';
 import 'features/library/book_detail_page.dart';
 import 'features/library/library_page.dart';
 import 'features/profile/user_profile_store.dart';
@@ -26,8 +24,6 @@ import 'library_state.dart';
 import 'pages.dart';
 import 'performance_preferences.dart';
 import 'touch_sampling.dart';
-
-const String _defaultSortPrefKey = 'yohaku_library_sort_v1';
 
 Future<void> main() async {
   final binding = WidgetsFlutterBinding.ensureInitialized();
@@ -63,20 +59,12 @@ Future<void> main() async {
   };
   SystemChrome.setSystemUIOverlayStyle(yohakuSystemUiStyle(brightness));
 
-  final savedSortName = prefs.getString(_defaultSortPrefKey);
-  final initialSort = YohakuLibrarySort.values
-      .where((s) => s.name == savedSortName)
-      .firstOrNull ??
-      YohakuLibrarySort.recentRead;
-
   runApp(
     YohakuApp(
       state: state,
       repository: repository,
       sessionStore: sessionStore,
       profileStore: profileStore,
-      prefs: prefs,
-      initialSort: initialSort,
     ),
   );
 }
@@ -88,26 +76,43 @@ class YohakuApp extends StatefulWidget {
     required this.repository,
     required this.sessionStore,
     required this.profileStore,
-    required this.prefs,
-    this.initialSort = YohakuLibrarySort.recentRead,
   });
 
   final LibraryState state;
   final LocalNovelRepository repository;
   final ReadingSessionStore sessionStore;
   final UserProfileStore profileStore;
-  final SharedPreferences prefs;
-  final YohakuLibrarySort initialSort;
 
   @override
   State<YohakuApp> createState() => _YohakuAppState();
 }
 
+class _InstantTransitions extends PageTransitionsBuilder {
+  const _InstantTransitions();
+
+  @override
+  Duration get transitionDuration => Duration.zero;
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) => child;
+}
+
+final _instantPageTheme = PageTransitionsTheme(
+  builders: {
+    for (final platform in TargetPlatform.values)
+      platform: const _InstantTransitions(),
+  },
+);
+
 class _YohakuAppState extends State<YohakuApp> with WidgetsBindingObserver {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey<NavigatorState>();
-  late YohakuLibrarySort _librarySort = widget.initialSort;
   late Listenable _appListenable;
-  late Listenable _statsListenable;
 
   @override
   void initState() {
@@ -116,10 +121,6 @@ class _YohakuAppState extends State<YohakuApp> with WidgetsBindingObserver {
     _appListenable = Listenable.merge([
       widget.state.applicationChanges,
       widget.state.settingsChanges,
-    ]);
-    _statsListenable = Listenable.merge([
-      widget.repository.local,
-      widget.state.readingActivity,
     ]);
     widget.state.applicationChanges.addListener(_syncSystemUi);
   }
@@ -144,61 +145,6 @@ class _YohakuAppState extends State<YohakuApp> with WidgetsBindingObserver {
   void _handleLibraryChanged() {
     if (!mounted) return;
     setState(() {});
-  }
-
-  Future<void> _setLibrarySort(YohakuLibrarySort sort) async {
-    if (_librarySort == sort) return;
-    setState(() => _librarySort = sort);
-    await widget.prefs.setString(_defaultSortPrefKey, sort.name);
-  }
-
-  String _sortLabel(YohakuLibrarySort sort) => switch (sort) {
-    YohakuLibrarySort.recentRead => '最近阅读',
-    YohakuLibrarySort.recentImported => '最近导入',
-    YohakuLibrarySort.title => '书名',
-    YohakuLibrarySort.author => '作者',
-    YohakuLibrarySort.progress => '阅读进度',
-  };
-
-  Future<void> _pickDefaultSort() async {
-    final navContext = _navigatorKey.currentContext;
-    if (navContext == null) return;
-    final colors = YohakuColors.of(navContext);
-    final chosen = await showModalBottomSheet<YohakuLibrarySort>(
-      context: navContext,
-      builder: (sheetCtx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
-                child: Text(
-                  '默认书库排序',
-                  style: YohakuTypography.bookTitle(colors.primaryText),
-                ),
-              ),
-              for (final sort in YohakuLibrarySort.values)
-                ListTile(
-                  title: Text(
-                    _sortLabel(sort),
-                    style: YohakuTypography.body(
-                      sort == _librarySort ? colors.accent : colors.primaryText,
-                    ),
-                  ),
-                  trailing: sort == _librarySort
-                      ? Icon(Icons.check, size: 18, color: colors.accent)
-                      : null,
-                  onTap: () => Navigator.pop(sheetCtx, sort),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (chosen != null) await _setLibrarySort(chosen);
   }
 
   Future<void> _openReader(Novel novel) async {
@@ -255,8 +201,16 @@ class _YohakuAppState extends State<YohakuApp> with WidgetsBindingObserver {
     return AnimatedBuilder(
       animation: _appListenable,
       builder: (context, _) {
-        final lightTheme = buildYohakuTheme(Brightness.light);
-        final darkTheme = buildYohakuTheme(Brightness.dark);
+        final instant =
+            widget.state.reduceMotion ||
+            MediaQuery.disableAnimationsOf(context);
+        ThemeData theme(Brightness brightness) {
+          final base = buildYohakuTheme(brightness);
+          return instant
+              ? base.copyWith(pageTransitionsTheme: _instantPageTheme)
+              : base;
+        }
+
         return AppWindowInsets(
           child: HapticScope(
             preferences: widget.state.haptics,
@@ -267,8 +221,19 @@ class _YohakuAppState extends State<YohakuApp> with WidgetsBindingObserver {
                 title: 'Yohaku',
                 debugShowCheckedModeBanner: false,
                 themeMode: widget.state.theme,
-                theme: lightTheme,
-                darkTheme: darkTheme,
+                theme: theme(Brightness.light),
+                darkTheme: theme(Brightness.dark),
+                themeAnimationDuration: instant
+                    ? Duration.zero
+                    : kThemeAnimationDuration,
+                builder: (context, child) {
+                  return MediaQuery(
+                    data: MediaQuery.of(
+                      context,
+                    ).copyWith(disableAnimations: instant),
+                    child: child!,
+                  );
+                },
                 locale: widget.state.language.locale,
                 supportedLocales: const [
                   Locale('zh', 'CN'),
@@ -286,18 +251,15 @@ class _YohakuAppState extends State<YohakuApp> with WidgetsBindingObserver {
                     repository: widget.repository,
                     libraryState: widget.state,
                     sessionStore: widget.sessionStore,
-                    initialSort: _librarySort,
-                    onSortChanged: _setLibrarySort,
                     onOpenReader: _openReader,
                   ),
                   statisticsPage: AnimatedBuilder(
-                    animation: _statsListenable,
+                    animation: widget.repository.local,
                     builder: (context, _) => YohakuStatisticsPage(
                       sessionStore: widget.sessionStore,
                       profileStore: widget.profileStore,
                       books: widget.repository.books,
-                      legacyTotalSeconds:
-                          widget.state.readingActivity.totalSeconds,
+                      legacyTotalSeconds: widget.state.legacyTotalSeconds,
                       bookProgressOf: (bookId) {
                         final book = widget.repository.localBookOf(bookId);
                         if (book == null) return 0;
@@ -314,8 +276,6 @@ class _YohakuAppState extends State<YohakuApp> with WidgetsBindingObserver {
                     libraryState: widget.state,
                     sessionStore: widget.sessionStore,
                     profileStore: widget.profileStore,
-                    currentLibrarySortLabel: _sortLabel(_librarySort),
-                    onSelectDefaultSort: _pickDefaultSort,
                     onLibraryChanged: _handleLibraryChanged,
                   ),
                 ),

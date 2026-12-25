@@ -62,18 +62,34 @@ android {
 
     // Match native document import libraries to the selected Flutter targets.
     val targets = project.findProperty("target-platform")?.toString()
-    if (targets != null && project.findProperty("split-per-abi")?.toString()?.toBoolean() != true) {
+    if (targets != null) {
+        val platformAbis = mapOf(
+            "android-arm" to "armeabi-v7a",
+            "android-arm64" to "arm64-v8a",
+            "android-x64" to "x86_64",
+        )
         val targetAbis = targets.split(",").map { platform ->
-            when (platform) {
-                "android-arm" -> "armeabi-v7a"
-                "android-arm64" -> "arm64-v8a"
-                "android-x64" -> "x86_64"
-                else -> error("Unsupported Flutter target platform: $platform")
+            platformAbis[platform] ?: error("Unsupported Flutter target platform: $platform")
+        }
+        // Prebuilt AARs can contribute ABIs that CMake never builds.
+        for (abi in platformAbis.values + "x86") {
+            if (abi !in targetAbis) packaging.jniLibs.excludes.add("lib/$abi/*.so")
+        }
+        // Native Flutter plugins run their own CMake builds independently of :app.
+        rootProject.subprojects {
+            val module = this
+            pluginManager.withPlugin("com.android.library") {
+                module.extensions.getByType<com.android.build.api.dsl.LibraryExtension>()
+                    .defaultConfig.externalNativeBuild.cmake.abiFilters.addAll(targetAbis)
             }
         }
-        buildTypes.configureEach {
-            ndk.abiFilters.clear()
-            ndk.abiFilters.addAll(targetAbis)
+        defaultConfig {
+            externalNativeBuild.cmake.abiFilters.addAll(targetAbis)
+            // Flutter populates defaultConfig with all ABIs unless it controls APK splits.
+            if (project.findProperty("split-per-abi")?.toString()?.toBoolean() != true) {
+                ndk.abiFilters.clear()
+                ndk.abiFilters.addAll(targetAbis)
+            }
         }
     }
 }

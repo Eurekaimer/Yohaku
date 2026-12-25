@@ -202,16 +202,4 @@ extension LocalDocumentLinks on LocalBookStore {
     _writes = work;
     await work;
   }
-
-  Future<Uint8List> _portableBookMetadata(int id) async {
-    final raw =
-        jsonDecode(await File('${directory.path}/$id/book.json').readAsString())
-            as Map<String, dynamic>;
-    final source = Map<String, dynamic>.from(raw['source'])
-      ..remove('linkedText')
-      ..remove('linkedOriginal');
-    return Uint8List.fromList(
-      utf8.encode(jsonEncode({...raw, 'source': source})),
-    );
-  }
 }

@@ -52,7 +52,7 @@ class HapticCategoryPreference {
 /// category's strength; there is no second multiplier or hidden attenuation.
 @immutable
 class HapticPreferences {
-  const HapticPreferences({this.enabled = true}) : _categories = const {};
+  const HapticPreferences({this.enabled = false}) : _categories = const {};
 
   HapticPreferences._({
     required this.enabled,
@@ -108,7 +108,7 @@ class HapticPreferences {
       );
     }
     return HapticPreferences._(
-      enabled: json['enabled'] as bool? ?? true,
+      enabled: json['enabled'] as bool? ?? false,
       categories: categories,
     );
   }

@@ -148,6 +148,45 @@ class ReadingSessionStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<ReadingSession> recordAutoSession(
+    ReadingSession session, {
+    Duration coalesceGap = const Duration(minutes: 5),
+  }) => addSession(_coalesced(session, coalesceGap));
+
+  ReadingSession _coalesced(ReadingSession session, Duration gap) {
+    if (session.source != ReadingSessionSource.automatic ||
+        session.note?.trim().isNotEmpty == true ||
+        _sessionsById.containsKey(session.id)) {
+      return session;
+    }
+    final start = session.startedAt.toLocal();
+    final day = formatCivilDate(start);
+    if (formatCivilDate(session.endedAt.toLocal()) != day) return session;
+    ReadingSession? previous;
+    for (final candidate in _sessionsById.values) {
+      if (candidate.bookId != session.bookId ||
+          candidate.source != ReadingSessionSource.automatic ||
+          candidate.note?.trim().isNotEmpty == true ||
+          candidate.startedAt.isAfter(start) ||
+          start.difference(candidate.endedAt).abs() > gap ||
+          formatCivilDate(candidate.startedAt.toLocal()) != day ||
+          formatCivilDate(candidate.endedAt.toLocal()) != day) {
+        continue;
+      }
+      if (previous == null || candidate.endedAt.isAfter(previous.endedAt)) {
+        previous = candidate;
+      }
+    }
+    if (previous == null) return session;
+    final later = !session.endedAt.isBefore(previous.endedAt);
+    return previous.copyWith(
+      endedAt: later ? session.endedAt : previous.endedAt,
+      durationSeconds: previous.durationSeconds + session.durationSeconds,
+      progressAfter: later ? session.progressAfter : previous.progressAfter,
+      updatedAt: DateTime.now(),
+    );
+  }
+
   /// Adds (or upserts by ID) a reading session.
   Future<ReadingSession> addSession(ReadingSession session) async {
     final normalized = session.id.trim().isEmpty
@@ -516,6 +555,8 @@ class ReadingTimerController {
   ReadingTimerController({
     required this.store,
     this.checkpointInterval = const Duration(seconds: 30),
+    this.minSessionSeconds = 10,
+    this.coalesceGap = const Duration(minutes: 5),
     this.onCheckpoint,
     DateTime Function()? now,
     Duration Function()? monotonicClock,
@@ -524,6 +565,8 @@ class ReadingTimerController {
 
   final ReadingSessionStore store;
   final Duration checkpointInterval;
+  final int minSessionSeconds;
+  final Duration coalesceGap;
   final void Function(ReadingSession session)? onCheckpoint;
   final DateTime Function() _now;
   final Duration Function()? _customMonotonicClock;
@@ -541,7 +584,8 @@ class ReadingTimerController {
 
   bool _running = false;
   bool _idlePaused = false;
-  bool _hasSavedCheckpoint = false;
+  ReadingSession? _firstCheckpoint;
+  int _checkpointElapsed = 0;
   bool _disposed = false;
 
   Duration _accumulatedActive = Duration.zero;
@@ -599,7 +643,6 @@ class ReadingTimerController {
     _lastActivityMono = monoNow;
     _running = true;
     _idlePaused = false;
-    _hasSavedCheckpoint = false;
 
     _scheduleCheckpointTimer();
     _resetIdleTimer();
@@ -646,7 +689,7 @@ class ReadingTimerController {
   }
 
   /// Finishes the current reading session, persists the final [ReadingSession]
-  /// (if positive duration or previously checkpointed), and resets timer state.
+  /// if long enough or already checkpointed, and resets timer state.
   Future<ReadingSession?> finish([double? progress]) async {
     if (!hasActiveSession) return null;
     if (progress != null) {
@@ -658,15 +701,17 @@ class ReadingTimerController {
     _cancelTimers();
 
     final session = _buildSessionSnapshot();
-    final shouldPersist =
-        session != null && (session.durationSeconds > 0 || _hasSavedCheckpoint);
-
+    final checkpointed = _firstCheckpoint != null;
     _clearSessionState();
-
-    if (!shouldPersist) return null;
-    await store.addSession(session);
-    onCheckpoint?.call(session);
-    return session;
+    if (session == null ||
+        (!checkpointed && session.durationSeconds < minSessionSeconds)) {
+      return null;
+    }
+    final saved = checkpointed
+        ? await store.addSession(session)
+        : await store.recordAutoSession(session, coalesceGap: coalesceGap);
+    onCheckpoint?.call(saved);
+    return saved;
   }
 
   /// Releases timers and settles any open session once.
@@ -768,6 +813,19 @@ class ReadingTimerController {
     final safeEndedAt = now.isBefore(startedAt)
         ? startedAt.add(Duration(seconds: durationSeconds))
         : now;
+    final first = _firstCheckpoint;
+    if (first != null) {
+      // A snapshot contains cumulative elapsed time, not a new reading period.
+      return first.copyWith(
+        endedAt: safeEndedAt.isAfter(first.endedAt)
+            ? safeEndedAt
+            : first.endedAt,
+        durationSeconds:
+            first.durationSeconds + durationSeconds - _checkpointElapsed,
+        progressAfter: _progressAfter,
+        updatedAt: now,
+      );
+    }
     return ReadingSession(
       id: id,
       bookId: bookId,
@@ -786,9 +844,16 @@ class ReadingTimerController {
   Future<void> _saveSnapshot() async {
     final session = _buildSessionSnapshot();
     if (session == null || session.durationSeconds <= 0) return;
-    _hasSavedCheckpoint = true;
-    await store.addSession(session);
-    onCheckpoint?.call(session);
+    // Bind the persisted ID before awaiting I/O: pause and finish can race.
+    final saved = _firstCheckpoint == null
+        ? store._coalesced(session, coalesceGap)
+        : session;
+    if (_firstCheckpoint == null) {
+      _firstCheckpoint = saved;
+      _checkpointElapsed = session.durationSeconds;
+    }
+    await store.addSession(saved);
+    onCheckpoint?.call(saved);
   }
 
   void _cancelTimers() {
@@ -810,6 +875,7 @@ class ReadingTimerController {
     _lastActivityMono = null;
     _running = false;
     _idlePaused = false;
-    _hasSavedCheckpoint = false;
+    _firstCheckpoint = null;
+    _checkpointElapsed = 0;
   }
 }

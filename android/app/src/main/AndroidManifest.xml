@@ -1,11 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Offline-first: Release builds declare no INTERNET permission.
          Debug and Profile manifests retain INTERNET for Flutter tooling only. -->
-    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <application
         android:label="${wenkuAppLabel}"
-        android:name=".WenkuApplication"
         android:fullBackupContent="@xml/backup_rules"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
@@ -38,25 +36,6 @@
               />
             <meta-data android:name="flutter_deeplinking_enabled" android:value="false" />
         </activity>
-        <activity-alias
-            android:name="${applicationId}.OpenBook"
-            android:targetActivity=".ReaderActivity"
-            android:enabled="true"
-            android:exported="true"
-            android:label="${wenkuAppLabel}">
-            <!-- Local e-book files only. -->
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <data android:mimeType="text/plain" />
-                <data android:mimeType="application/epub+zip" />
-                <data android:mimeType="application/x-mobipocket-ebook" />
-                <data android:mimeType="application/vnd.amazon.ebook" />
-                <data android:mimeType="application/vnd.amazon.mobi8-ebook" />
-                <data android:mimeType="application/zip" />
-                <data android:mimeType="application/x-zip-compressed" />
-            </intent-filter>
-        </activity-alias>
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.updates"

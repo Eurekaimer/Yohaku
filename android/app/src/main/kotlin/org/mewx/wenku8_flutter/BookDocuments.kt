@@ -4,9 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.content.ContentResolver
 import android.net.Uri
-import android.provider.DocumentsContract
 import android.provider.OpenableColumns
-import android.os.Build
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
@@ -16,7 +14,6 @@ import java.util.concurrent.Executors
 class BookDocuments internal constructor(
     private val activity: Activity,
     private val imports: BookDocumentImportSession<Uri>,
-    private val opens: BookOpenRequests,
 ) : MethodChannel.MethodCallHandler {
     private val io = Executors.newSingleThreadExecutor()
     private data class Pending(
@@ -70,7 +67,7 @@ class BookDocuments internal constructor(
             } catch (error: Exception) {
                 activity.runOnUiThread {
                     result.error(
-                        if (error is BookOpenMoveFailure) error.code else "document",
+                        "document",
                         if (linked) bookImportMessage(error) else error.message ?: "文件操作失败，请重试",
                         nativeErrorDetails(error),
                     )
@@ -81,60 +78,21 @@ class BookDocuments internal constructor(
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
-            "pendingBookOpen" -> background(result) { opens.pending() }
-            "resolveBookOpen" -> background(result) {
-                opens.resolve(call.argument<String>("id") ?: "", call.argument<Boolean>("copy") == true, links, imports)
-            }
-            "finishBookOpen" -> background(result) { opens.finish(call.argument<String>("id") ?: "", links); null }
-            "deleteBookOpenSource" -> background(result) {
-                opens.deleteSource(call.argument<String>("id") ?: "", call.argument<String>("path") ?: ""); null
-            }
-            "pickBookOpenReference" -> {
-                if (pending != null) { result.error("busy", "请先完成当前文件选择", null); return }
-                val initial = try { opens.initialUri(call.argument<String>("id") ?: "") }
-                    catch (_: Exception) { result.error("document", "文件请求已结束，请重新打开", null); return }
-                val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                    addCategory(Intent.CATEGORY_OPENABLE)
-                    type = "*/*"
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-                    if (Build.VERSION.SDK_INT >= 26) putExtra(DocumentsContract.EXTRA_INITIAL_URI, initial)
-                }
-                pending = Pending("pickOriginalReference", result, linkText = true)
-                try { @Suppress("DEPRECATION") activity.startActivityForResult(intent, REQUEST) }
-                catch (_: Exception) { pending = null; result.error("picker", "系统文件选择器不可用", null) }
-            }
             "pickBook", "pickBooks", "pickDictionaryFiles", "pickTextReference", "pickOriginalReference", "pickFont", "pickImage" -> {
                 if (pending != null) { result.error("busy", "请先完成当前文件选择", null); return }
                 val choosingImage = call.method == "pickImage"
-                val choosingDictionaries = call.method == "pickDictionaryFiles"
-                val choosingBooks = call.method == "pickBook" || call.method == "pickBooks"
+                val multiple = call.method == "pickBooks" || call.method == "pickDictionaryFiles"
                 val linkText = call.method in setOf("pickTextReference", "pickOriginalReference") ||
                     call.argument<Boolean>("linkText") == true ||
                     call.argument<Boolean>("linkOriginals") == true
                 val intent = Intent(
-                    if ((choosingBooks && !linkText) || choosingImage || choosingDictionaries) Intent.ACTION_GET_CONTENT
+                    if (choosingImage) Intent.ACTION_GET_CONTENT
                     else Intent.ACTION_OPEN_DOCUMENT
                 ).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
                     type = if (choosingImage) "image/*" else "*/*"
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
-                    if (choosingBooks) {
-                        putExtra(
-                            Intent.EXTRA_MIME_TYPES,
-                            arrayOf(
-                                "application/epub+zip",
-                                "text/plain",
-                                "text/*",
-                                "application/zip",
-                                "application/x-zip-compressed",
-                                "application/x-mobipocket-ebook",
-                                "application/vnd.amazon.ebook",
-                                "application/octet-stream",
-                            )
-                        )
-                        if (call.method == "pickBooks") putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-                    }
-                    if (choosingDictionaries) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                    if (multiple) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
                 }
                 pending = Pending(
                     call.method,
@@ -146,15 +104,16 @@ class BookDocuments internal constructor(
                 try {
                     @Suppress("DEPRECATION")
                     activity.startActivityForResult(
-                        if (choosingBooks || choosingImage || choosingDictionaries)
-                            Intent.createChooser(intent, if (choosingImage) "选择图片" else "选择电子书文件")
-                        else intent,
+                        if (choosingImage) Intent.createChooser(intent, "选择图片") else intent,
                         REQUEST,
                     )
                 } catch (_: Exception) {
                     pending = null
                     result.error("picker", "系统文件选择器不可用", null)
                 }
+            }
+            "linkedStorageLocation" -> background(result, linked = true) {
+                links.storageLocation(call.argument<String>("reference") ?: "")
             }
             "inspectLinkedText" -> background(result, linked = true) {
                 links.inspect(call.argument<String>("reference") ?: "", call.argument<String>("encoding") ?: "auto")
@@ -246,10 +205,10 @@ class BookDocuments internal constructor(
         val uris = linkedSetOf<Uri>()
         if (operation.method == "pickBooks" || operation.method == "pickDictionaryFiles") {
             data.clipData?.let { clip ->
-                for (index in 0 until clip.itemCount) uris.add(clip.getItemAt(index).uri)
+                for (index in 0 until clip.itemCount) clip.getItemAt(index).uri?.let(uris::add)
             }
         }
-        data.data?.let(uris::add)
+        if (uris.isEmpty()) data.data?.let(uris::add)
         if (uris.isEmpty()) { operation.result.success(null); return true }
         val uri = uris.first()
         background(operation.result) {

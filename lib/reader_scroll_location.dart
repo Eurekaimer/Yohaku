@@ -26,7 +26,6 @@ class ReaderScrollLocation extends StatefulWidget {
     this.reduceMotion = false,
     this.statusFontSize,
     this.statusBand = false,
-    this.transparentPaper = false,
   });
   final ScrollController controller;
   final String title;
@@ -41,7 +40,6 @@ class ReaderScrollLocation extends StatefulWidget {
   final bool reduceMotion;
   final double? statusFontSize;
   final bool statusBand;
-  final bool transparentPaper;
   static double extentOf(BuildContext context) =>
       math.max(24, MediaQuery.textScalerOf(context).scale(13) * 1.4 + 6);
 
@@ -132,10 +130,9 @@ class _ReaderScrollLocationState extends State<ReaderScrollLocation> {
   Widget build(BuildContext context) => SelectionContainer.disabled(
     child: Stack(
       children: [
-        if (!widget.transparentPaper)
-          Positioned.fill(
-            child: IgnorePointer(child: ColoredBox(color: widget.paper)),
-          ),
+        Positioned.fill(
+          child: IgnorePointer(child: ColoredBox(color: widget.paper)),
+        ),
         Padding(
           padding: widget.margin,
           child: DefaultTextStyle.merge(

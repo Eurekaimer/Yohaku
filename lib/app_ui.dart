@@ -11,10 +11,6 @@ import 'archive_design.dart';
 import 'archive_icons.dart';
 import 'app_haptics.dart';
 import 'app_window_insets.dart';
-import 'catalog.dart';
-import 'local_book_media.dart';
-import 'local_book_import_warning.dart';
-import 'cover_arrival.dart';
 import 'glass_palette.dart';
 import 'app_palette.dart';
 import 'glass_controls.dart';
@@ -1473,233 +1469,6 @@ class _JellyTapSurfaceState extends State<JellyTapSurface> {
   }
 }
 
-/// Scope distinguishes discovery, shelf and search copies of the same book.
-/// Only the tapped copy shares its identity with the destination cover.
-class CoverHeroTag {
-  const CoverHeroTag(this.source, this.bookId);
-  final Object source;
-  final int bookId;
-
-  @override
-  bool operator ==(Object other) =>
-      other is CoverHeroTag &&
-      identical(source, other.source) &&
-      bookId == other.bookId;
-
-  @override
-  int get hashCode => Object.hash(identityHashCode(source), bookId);
-}
-
-int novelCoverDecodeWidth(double width, double pixelRatio) =>
-    (width * pixelRatio).ceil().clamp(1, 1536);
-
-class NovelCover extends StatelessWidget {
-  const NovelCover(
-    this.novel, {
-    super.key,
-    this.width = 120,
-    this.height = 164,
-    this.heroTag,
-    this.isDetailCover = false,
-    this.fadeIn = false,
-  });
-  final Novel novel;
-  final double width;
-  final double height;
-  final Object? heroTag;
-  final bool isDetailCover;
-  final bool fadeIn;
-
-  @override
-  Widget build(BuildContext context) {
-    final cover = _visual();
-    Widget warning(Widget child) =>
-        LocalBookImportWarningCover(book: novel, width: width, child: child);
-    if (heroTag == null || MediaQuery.disableAnimationsOf(context)) {
-      return warning(cover);
-    }
-    return warning(
-      Hero(
-        tag: heroTag!,
-        transitionOnUserGestures: true,
-        createRectTween: (begin, end) => PaperCoverRectTween.toHero(
-          context: context,
-          begin: begin,
-          end: end,
-          returning: !isDetailCover,
-        ),
-        flightShuttleBuilder: (context, animation, direction, from, to) {
-          final pushing = direction == HeroFlightDirection.push;
-          // Hero builds the shuttle before the destination has laid out. Both
-          // cover faces already carry their explicit width in their container.
-          double endpointWidth(BuildContext endpoint) {
-            final hero = endpoint.widget;
-            final face = hero is Hero ? hero.child : null;
-            return face is Container
-                ? face.constraints?.maxWidth ?? width
-                : width;
-          }
-
-          final flightWidth = math.max(
-            width,
-            math.max(endpointWidth(from), endpointWidth(to)),
-          );
-          return PaperCoverFlight(
-            key: ValueKey('cover-flight-${novel.id}'),
-            animation:
-                ModalRoute.of(
-                  direction == HeroFlightDirection.push ? to : from,
-                )?.animation ??
-                animation,
-            imageProvider: switch (LocalBookMedia.peek(novel.coverUrl)) {
-              final bytes? => ResizeImage.resizeIfNeeded(
-                novelCoverDecodeWidth(
-                  flightWidth,
-                  MediaQuery.devicePixelRatioOf(context),
-                ),
-                null,
-                MemoryImage(bytes),
-              ),
-              null => null,
-            },
-            faceSize: Size(width, height),
-            beginPlane: PaperCoverPlane.fromHero(pushing ? from : to),
-            endPlane: PaperCoverPlane.fromHero(pushing ? to : from),
-            beginOcclusion: PaperCoverPlane.occlusionFromHero(
-              pushing ? from : to,
-            ),
-            endOcclusion: PaperCoverPlane.occlusionFromHero(
-              pushing ? to : from,
-            ),
-            backingColor: novel.coverUrl == null
-                ? accent
-                : Theme.of(context).colorScheme.surface,
-            child: FittedBox(
-              fit: BoxFit.fill,
-              child: _visual(recordArrival: false),
-            ),
-          );
-        },
-        child: cover,
-      ),
-    );
-  }
-
-  Widget _visual({bool clip = true, bool recordArrival = true}) {
-    final fallback = Padding(
-      padding: EdgeInsets.all(width * .11),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisAlignment: MainAxisAlignment.end,
-        children: [
-          AppText(
-            novel.title,
-            // This is printed cover artwork; the adjacent book title still
-            // follows the reader's accessibility text scale.
-            textScaler: TextScaler.noScaling,
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: Colors.white,
-              fontWeight: FontWeight.w700,
-              fontSize: width * .16,
-              height: 1.25,
-            ),
-          ),
-          const SizedBox(height: 8),
-          AppText(
-            novel.author,
-            textScaler: TextScaler.noScaling,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: .75),
-              fontSize: width * .085,
-            ),
-          ),
-        ],
-      ),
-    );
-    final face = novel.coverUrl == null
-        ? fallback
-        : Builder(
-            builder: (context) {
-              final placeholder = ColoredBox(
-                color: Theme.of(context).colorScheme.surface,
-                child: const LoadingSkeleton(
-                  layout: SkeletonLayout.cover,
-                  label: '正在载入封面',
-                ),
-              );
-              return FutureBuilder<Uint8List>(
-                key: ValueKey('cover-bytes-${novel.id}'),
-                future: novel.coverUrl?.startsWith('wenku-local:') == true
-                    ? LocalBookMedia.loadCover(novel.coverUrl!)
-                    : Future<Uint8List>.error(StateError('Offline cover only')),
-                initialData: LocalBookMedia.peek(novel.coverUrl),
-                builder: (context, snapshot) {
-                  final bytes = snapshot.data;
-                  if (bytes == null) {
-                    return snapshot.hasError ? fallback : placeholder;
-                  }
-                  return Image.memory(
-                    bytes,
-                    key: ValueKey(('book-cover', novel.id, novel.coverUrl)),
-                    cacheWidth: novelCoverDecodeWidth(
-                      width,
-                      MediaQuery.devicePixelRatioOf(context),
-                    ),
-                    fit: BoxFit.cover,
-                    gaplessPlayback: true,
-                    errorBuilder: (context, error, stack) => fallback,
-                    frameBuilder: (context, child, frame, synchronous) =>
-                        CoverArrival(
-                          bytes: bytes,
-                          ready: frame != null,
-                          placeholder: placeholder,
-                          recordArrival: recordArrival,
-                          fade: fadeIn,
-                          // Transparent PNGs keep the same substrate when the
-                          // skeleton leaves; only the decorative bones vanish.
-                          child: ColoredBox(
-                            color: Theme.of(context).colorScheme.surface,
-                            child: child,
-                          ),
-                        ),
-                  );
-                },
-              );
-            },
-          );
-    return Container(
-      width: width,
-      height: height,
-      decoration: BoxDecoration(
-        color: accent,
-        borderRadius: BorderRadius.circular(
-          clip ? ArchiveDesign.coverRadius : 0,
-        ),
-      ),
-      child: !clip
-          ? face
-          : ClipRRect(
-              borderRadius: BorderRadius.circular(ArchiveDesign.coverRadius),
-              child: face,
-            ),
-    );
-  }
-}
-
-/// Disabled in Yohaku minimalist UI (no blurred cover glow backdrop).
-class CoverGlow extends StatelessWidget {
-  const CoverGlow(this.novel, {super.key});
-
-  final Novel novel;
-
-  @override
-  Widget build(BuildContext context) => const SizedBox.shrink();
-}
-
 /// Consistent recovery/empty states use the same typography, spacing and glass
 /// action as the rest of the app, rather than unrelated stock dialog styles.
 class ContentNotice extends StatelessWidget {
@@ -1764,12 +1533,10 @@ class ContentNotice extends StatelessWidget {
 PageRoute<T> softRoute<T>(
   Widget page, {
   bool reduceMotion = false,
-  bool paperFlight = false,
   RouteSettings? settings,
 }) => _NovelPageRoute<T>(
   page: page,
   reduceMotion: reduceMotion,
-  paperFlight: paperFlight,
   settings: settings,
 );
 
@@ -1777,12 +1544,10 @@ class _NovelPageRoute<T> extends CupertinoPageRoute<T> {
   _NovelPageRoute({
     required Widget page,
     required this.reduceMotion,
-    required this.paperFlight,
     super.settings,
   }) : super(builder: (_) => RepaintBoundary(child: page));
 
   final bool reduceMotion;
-  final bool paperFlight;
 
   @override
   Widget buildPage(
@@ -1795,18 +1560,12 @@ class _NovelPageRoute<T> extends CupertinoPageRoute<T> {
   );
 
   @override
-  Duration get transitionDuration => reduceMotion
-      ? Duration.zero
-      : paperFlight
-      ? NovelMotion.coverFlight
-      : NovelMotion.enter;
+  Duration get transitionDuration =>
+      reduceMotion ? Duration.zero : NovelMotion.enter;
 
   @override
-  Duration get reverseTransitionDuration => reduceMotion
-      ? Duration.zero
-      : paperFlight
-      ? NovelMotion.coverReturn
-      : NovelMotion.exit;
+  Duration get reverseTransitionDuration =>
+      reduceMotion ? Duration.zero : NovelMotion.exit;
 }
 
 Future<T?> showJellySheet<T>({
@@ -2197,8 +1956,7 @@ class GlassMenuItem extends StatelessWidget {
   );
 }
 
-class _GlassOverlayRoute<T> extends PopupRoute<T>
-    with AppHapticModalBarrier<T> {
+class _GlassOverlayRoute<T> extends PopupRoute<T> {
   _GlassOverlayRoute({
     required this.builder,
     required this.kind,

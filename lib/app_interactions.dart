@@ -57,7 +57,6 @@ Future<T?> pushNovelPage<T>(
   Widget page, {
   required bool reduceMotion,
   Object? slot,
-  bool paperFlight = false,
   Object? explorationKey,
 }) async {
   if (!context.mounted) return null;
@@ -83,7 +82,6 @@ Future<T?> pushNovelPage<T>(
   final route = softRoute<T>(
     page,
     reduceMotion: reduceMotion || MediaQuery.disableAnimationsOf(context),
-    paperFlight: paperFlight,
   );
   if (history != null) {
     history.routes.add((key: explorationKey!, route: route));

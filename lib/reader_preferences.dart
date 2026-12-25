@@ -1,17 +1,14 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'archive_design.dart';
-import 'personal_images.dart' show validBackgroundId;
+import 'core/theme/app_colors.dart';
 
 const minimumReaderFontSize = 10.0;
 const maximumReaderFontSize = 27.0;
 
 enum ReaderPaper {
-  system('跟随外观'),
-  milk('奶白'),
-  parchment('羊皮纸'),
-  sage('浅苔'),
-  night('夜读');
+  system('跟随主题'),
+  milk('浅色'),
+  night('深色');
 
   const ReaderPaper(this.label);
   final String label;
@@ -58,8 +55,8 @@ enum ReaderTapLayout {
 
 enum ReaderPageEffect {
   staggered('段落接续'),
-  none('无动画'),
-  slide('平移'),
+  none('无动效'),
+  slide('平滑滑动'),
   cover('覆盖'),
   paper('纸页翻动'),
   fade('渐隐');
@@ -123,7 +120,7 @@ class ReaderPreferences {
     this.verticalLatinOrientation = ReaderVerticalLatinOrientation.rotated,
     this.tapLayout = ReaderTapLayout.standard,
     this.edgeBrightness = false,
-    this.pageEffect = ReaderPageEffect.staggered,
+    this.pageEffect = ReaderPageEffect.slide,
     this.pageSpeed = ReaderPageSpeed.normal,
     this.hideSystemStatus = false,
     this.showStatusInfo = true,
@@ -134,9 +131,6 @@ class ReaderPreferences {
     this.statusSideInset = 0,
     this.statusFontSize = 12,
     this.statusTopOffset = 0,
-    this.backgroundImage,
-    this.backgroundOpacity = .18,
-    this.backgroundFit = BoxFit.cover,
   });
   final ReaderPaper paper;
   final double margin, paragraphGap, autoScrollSpeed;
@@ -164,9 +158,6 @@ class ReaderPreferences {
   final ReaderTextWeight textWeight;
   final double statusSideInset;
   final double statusFontSize, statusTopOffset;
-  final String? backgroundImage;
-  final double backgroundOpacity;
-  final BoxFit backgroundFit;
   String get layoutKey {
     final geometry =
         leftMargin == 26 &&
@@ -193,18 +184,10 @@ class ReaderPreferences {
     return '$geometry$gapKey$modeKey$textKey';
   }
 
-  Color background(bool dark) => switch (paper) {
-    ReaderPaper.system =>
-      dark ? ArchiveDesign.darkBackground : const Color(0xFFF7F7F2),
-    ReaderPaper.milk => const Color(0xFFF6F5EF),
-    ReaderPaper.parchment => const Color(0xFFEDE2CA),
-    ReaderPaper.sage => const Color(0xFFE4EBDD),
-    ReaderPaper.night => ArchiveDesign.darkBackground,
-  };
-  Color controlForeground(bool dark) =>
-      paper == ReaderPaper.night || paper == ReaderPaper.system && dark
-      ? ArchiveDesign.darkInk
-      : const Color(0xFF30352F);
+  YohakuColors _colors(bool dark) =>
+      darkPaper(dark) ? YohakuColors.dark : YohakuColors.light;
+  Color background(bool dark) => _colors(dark).background;
+  Color controlForeground(bool dark) => _colors(dark).primaryText;
   bool darkPaper(bool dark) =>
       paper == ReaderPaper.night || paper == ReaderPaper.system && dark;
   Color foreground(bool dark) => darkPaper(dark)
@@ -247,9 +230,6 @@ class ReaderPreferences {
     'statusSideInset': statusSideInset,
     'statusFontSize': statusFontSize,
     'statusTopOffset': statusTopOffset,
-    if (backgroundImage != null) 'backgroundImage': backgroundImage,
-    'backgroundOpacity': backgroundOpacity,
-    'backgroundFit': backgroundFit.name,
   };
   factory ReaderPreferences.fromJson(Map<String, dynamic> json) {
     double number(String key, double min, double max, double fallback) {
@@ -278,14 +258,12 @@ class ReaderPreferences {
         throw const FormatException('阅读偏好格式有误');
       }
     }
-    if (json['backgroundImage'] != null &&
-        !validBackgroundId(json['backgroundImage'])) {
-      throw const FormatException('阅读背景记录有误');
-    }
     return ReaderPreferences(
-      paper: ReaderPaper.values.firstWhere(
-        (p) => p.name == (json['paper'] ?? 'system'),
-      ),
+      paper: switch (json['paper']) {
+        'milk' || 'parchment' || 'sage' => ReaderPaper.milk,
+        'night' => ReaderPaper.night,
+        _ => ReaderPaper.system,
+      },
       margin: number('margin', 0, 80, 26),
       marginLeft: json['marginLeft'] == null
           ? null
@@ -316,11 +294,6 @@ class ReaderPreferences {
       statusSideInset: number('statusSideInset', 0, 96, 0),
       statusFontSize: number('statusFontSize', 9, 18, 12),
       statusTopOffset: number('statusTopOffset', -8, 24, 0),
-      backgroundImage: json['backgroundImage'] as String?,
-      backgroundOpacity: number('backgroundOpacity', .05, 1, .18),
-      backgroundFit: (json['backgroundFit'] ?? 'cover') == 'contain'
-          ? BoxFit.contain
-          : BoxFit.cover,
       autoScrollSpeed: number('autoScrollSpeed', 8, 80, 24),
       mode: ReaderMode.values.byName(json['mode'] ?? 'scroll'),
       verticalLatinOrientation: ReaderVerticalLatinOrientation.values.byName(
@@ -331,9 +304,10 @@ class ReaderPreferences {
       hideSystemStatus: json['hideSystemStatus'] == true,
       showStatusInfo: json['showStatusInfo'] != false,
       chapterEntrance: json['chapterEntrance'] == true,
-      pageEffect: ReaderPageEffect.values.byName(
-        json['pageEffect'] ?? 'staggered',
-      ),
+      // Earlier releases stored staggered, cover, paper and fade effects.
+      pageEffect: json['pageEffect'] == 'none'
+          ? ReaderPageEffect.none
+          : ReaderPageEffect.slide,
       pageSpeed: ReaderPageSpeed.values.byName(json['pageSpeed'] ?? 'normal'),
     );
   }
@@ -378,10 +352,6 @@ class ReaderPreferences {
     double? statusSideInset,
     double? statusFontSize,
     double? statusTopOffset,
-    String? backgroundImage,
-    bool clearBackground = false,
-    double? backgroundOpacity,
-    BoxFit? backgroundFit,
   }) => ReaderPreferences(
     paper: paper ?? this.paper,
     margin: margin ?? this.margin,
@@ -415,11 +385,6 @@ class ReaderPreferences {
     statusSideInset: statusSideInset ?? this.statusSideInset,
     statusFontSize: statusFontSize ?? this.statusFontSize,
     statusTopOffset: statusTopOffset ?? this.statusTopOffset,
-    backgroundImage: clearBackground
-        ? null
-        : backgroundImage ?? this.backgroundImage,
-    backgroundOpacity: backgroundOpacity ?? this.backgroundOpacity,
-    backgroundFit: backgroundFit ?? this.backgroundFit,
   );
 
   /// A book can keep its typography while interaction and device settings
@@ -441,9 +406,6 @@ class ReaderPreferences {
     nightTextBrightness: layout.nightTextBrightness,
     letterSpacing: layout.letterSpacing,
     textWeight: layout.textWeight,
-    backgroundImage: layout.backgroundImage,
-    backgroundOpacity: layout.backgroundOpacity,
-    backgroundFit: layout.backgroundFit,
     tapPaging: tapPaging,
     tapBothSidesNext: tapBothSidesNext,
     volumePaging: volumePaging,

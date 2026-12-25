@@ -471,6 +471,106 @@ void main() {
 
   group('ReadingTimerController', () {
     test(
+      'discard below minimum unless checkpointed; keep exact threshold',
+      () async {
+        final store = ReadingSessionStore.inMemory();
+        var mono = Duration.zero;
+        final timer = ReadingTimerController(
+          store: store,
+          now: () => DateTime(2026, 1, 1).add(mono),
+          monotonicClock: () => mono,
+        );
+        addTearDown(timer.dispose);
+        timer.start('a');
+        mono += const Duration(seconds: 9);
+        expect(await timer.finish(), isNull);
+        expect(store.sessions, isEmpty);
+        timer.start('a');
+        mono += const Duration(seconds: 10);
+        expect((await timer.finish())!.durationSeconds, 10);
+        timer.start('b');
+        mono += const Duration(seconds: 4);
+        timer.pause();
+        expect((await timer.finish())!.durationSeconds, 4);
+        expect(store.totalSeconds, 14);
+      },
+    );
+
+    test(
+      'automatic periods merge through five minutes, excluding gap time',
+      () async {
+        final store = ReadingSessionStore.inMemory();
+        final start = DateTime(2026, 3, 4, 9);
+        ReadingSession period(String id, int seconds) => _makeSession(
+          id: id,
+          startedAt: start.add(Duration(seconds: seconds)),
+          endedAt: start.add(Duration(seconds: seconds + 60)),
+          durationSeconds: 60,
+        );
+        await store.recordAutoSession(
+          period('a', 0).copyWith(progressBefore: .1),
+        );
+        await store.recordAutoSession(period('b', 180));
+        final merged = await store.recordAutoSession(
+          period('c', 540).copyWith(progressAfter: .7),
+        );
+        expect(merged.id, 'a');
+        expect(merged.durationSeconds, 180);
+        expect(merged.endedAt, DateTime(2026, 3, 4, 9, 10));
+        expect(merged.progressBefore, .1);
+        expect(merged.progressAfter, .7);
+        await store.recordAutoSession(period('d', 901));
+        expect(store.sessions.map((s) => s.id), ['d', 'a']);
+        await store.recordAutoSession(period('e', 962).copyWith(note: '保留'));
+        await store.recordAutoSession(
+          period('f', 1023).copyWith(source: ReadingSessionSource.manual),
+        );
+        await store.recordAutoSession(
+          period('g', 1084).copyWith(bookId: 'other'),
+        );
+        expect(store.sessions, hasLength(5));
+        await store.recordAutoSession(period('late', 53930));
+        await store.recordAutoSession(period('next', 54000));
+        expect(store.sessions, hasLength(7));
+      },
+    );
+
+    test(
+      'coalesced checkpoints and finish do not add elapsed seconds twice',
+      () async {
+        final store = ReadingSessionStore.inMemory();
+        var mono = Duration.zero;
+        final timer = ReadingTimerController(
+          store: store,
+          minSessionSeconds: 2,
+          coalesceGap: const Duration(seconds: 20),
+          now: () => DateTime(2026, 3, 4, 9).add(mono),
+          monotonicClock: () => mono,
+        );
+        addTearDown(timer.dispose);
+        timer.start('a');
+        mono += const Duration(seconds: 3);
+        final initial = await timer.finish();
+        mono += const Duration(seconds: 15);
+        timer.start('a');
+        mono += const Duration(seconds: 4);
+        timer.pause();
+        timer.resume();
+        mono += const Duration(seconds: 7);
+        timer.pause();
+        final saved = await timer.finish(.6);
+        expect(saved!.id, initial!.id);
+        expect(store.sessions.single.durationSeconds, 14);
+        expect(store.sessions.single.progressAfter, .6);
+        mono += const Duration(seconds: 21);
+        timer.start('a');
+        mono += const Duration(seconds: 4);
+        await timer.finish();
+        expect(store.sessions, hasLength(2));
+      },
+    );
+
+    test(
       'start -> pause -> resume -> finish saves ONE session with exact monotonic elapsed seconds',
       () async {
         final store = ReadingSessionStore.inMemory(idleTimeoutMinutes: 0);

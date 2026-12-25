@@ -14,7 +14,6 @@ import 'automatic_illustrations.dart';
 import 'catalog.dart';
 import 'core/storage/book_file_actions.dart';
 import 'core/storage/local_novel_repository.dart';
-import 'dock_layout.dart';
 import 'feature_pages.dart' show confirmNovelAction;
 import 'features/statistics/reading_session_store.dart';
 import 'illustration_layout_page.dart';
@@ -31,7 +30,6 @@ import 'reader_annotation_editor.dart';
 import 'reader_annotations.dart';
 import 'reader_appearance.dart';
 import 'reader_article_boundary.dart';
-import 'reader_background.dart';
 import 'reader_book_find.dart';
 import 'reader_catalogue.dart';
 import 'reader_chapter_heading.dart';
@@ -55,12 +53,10 @@ import 'reader_status.dart';
 import 'reader_tap_surface.dart';
 import 'reader_text.dart';
 import 'reader_tools.dart';
-import 'reader_touch_surface.dart';
 import 'reader_turn_motion.dart';
 import 'reader_underline.dart';
 import 'reader_vertical_text.dart';
 import 'reader_volume_illustrations.dart';
-import 'reading_activity.dart';
 import 'ui_notifiers.dart';
 
 ReadingPosition _bookTargetPosition(Novel novel, BookReadingTarget target) {
@@ -202,7 +198,6 @@ class _ReaderPageState extends State<ReaderPage>
   set _findOpen(bool value) => _activityOverlay('find', value);
   bool get _noteOpen => _activityOverlays.contains('note');
   set _noteOpen(bool value) => _activityOverlay('note', value);
-  late ReadingActivitySession _readingActivity;
   ReadingTimerController? _readingTimer;
   double? _lastBookProgress;
   bool _activityAttached = false;
@@ -265,21 +260,17 @@ class _ReaderPageState extends State<ReaderPage>
   void _syncReadingActivity() {
     if (!_activityAttached) return;
     if (!_activityEligible) {
-      _readingActivity.setActive(false);
       _syncReadingTimer(false);
-    } else if ((!_readingActivity.active ||
-            (_readingTimer != null &&
-                !_readingTimer!.isRunning &&
-                !_readingTimer!.isIdlePaused)) &&
+    } else if (_readingTimer != null &&
+        !_readingTimer!.isRunning &&
+        !_readingTimer!.isIdlePaused &&
         !_activityStartQueued) {
       // Begin only after the ready text has actually reached a painted frame.
       _activityStartQueued = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _activityStartQueued = false;
         if (mounted && _activityAttached) {
-          final active = _activityEligible;
-          _readingActivity.setActive(active);
-          _syncReadingTimer(active);
+          _syncReadingTimer(_activityEligible);
         }
       });
     }
@@ -447,10 +438,7 @@ class _ReaderPageState extends State<ReaderPage>
   void _autoTick(Duration elapsed) {
     final previous = _autoLast;
     _autoLast = elapsed;
-    if (previous == null ||
-        !_ready ||
-        _restoring ||
-        !_readerSceneActive) {
+    if (previous == null || !_ready || _restoring || !_readerSceneActive) {
       return;
     }
     if (!_scroll.hasClients) return;
@@ -567,12 +555,10 @@ class _ReaderPageState extends State<ReaderPage>
     _cancelExitRequest();
     _recordReadingUserActivity();
     if (_selection.value) {
-      AppHaptics.play(context, HapticCue.selection);
       _selection.clear();
       return;
     }
     if (_autoRunning) {
-      AppHaptics.play(context, HapticCue.action);
       _stopAutoScroll(showControls: true);
       return;
     }
@@ -588,10 +574,6 @@ class _ReaderPageState extends State<ReaderPage>
   void initState() {
     super.initState();
     _paper = _readerPreferences.paper;
-    _readingActivity = ReadingActivitySession(
-      store: widget.state.readingActivity,
-      bookId: widget.novel.id,
-    );
     if (widget.sessionStore case final store?) {
       _readingTimer = ReadingTimerController(store: store);
     }
@@ -646,12 +628,6 @@ class _ReaderPageState extends State<ReaderPage>
   void didUpdateWidget(covariant ReaderPage oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.state != widget.state) {
-      _readingActivity.dispose();
-      _readingActivity = ReadingActivitySession(
-        store: widget.state.readingActivity,
-        bookId: widget.novel.id,
-      );
-      _syncReadingActivity();
       _releaseReadingPosition();
       _releaseReadingPosition = widget.state.holdReadingPosition(
         widget.novel.id,
@@ -684,7 +660,6 @@ class _ReaderPageState extends State<ReaderPage>
   @override
   void deactivate() {
     _lastBookProgress = _currentBookProgress() ?? _lastBookProgress;
-    _readingActivity.setActive(false);
     _readingTimer?.pause();
     _activityAttached = false;
     // The Scrollable child detaches its controller before this State's dispose.
@@ -705,7 +680,6 @@ class _ReaderPageState extends State<ReaderPage>
   void dispose() {
     widget.state.illustrationChanges.removeListener(_illustrationLayoutChanged);
     _selection.removeListener(_syncReadingActivity);
-    _readingActivity.dispose();
     final timer = _readingTimer;
     _readingTimer = null;
     if (timer != null) {
@@ -1217,11 +1191,9 @@ class _ReaderPageState extends State<ReaderPage>
     }
     final target = _chapter + direction;
     if (target < 0 || target >= _sourceBook.chapters.length) {
-      AppHaptics.play(context, HapticCue.boundary);
       return;
     }
     _recordReadingUserActivity();
-    AppHaptics.play(context, HapticCue.pageTurn);
     final generation = _contentGeneration;
     _boundaryQueued = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1390,7 +1362,6 @@ class _ReaderPageState extends State<ReaderPage>
 
   void _toggleChrome() {
     if (_ready && !_toolsOpen && !_catalogueOpen && !_findOpen) {
-      AppHaptics.play(context, HapticCue.action);
       _showChrome(!_chromeTarget);
     }
   }
@@ -1405,7 +1376,6 @@ class _ReaderPageState extends State<ReaderPage>
       return;
     }
     if (_selection.value) {
-      AppHaptics.play(context, HapticCue.selection);
       _selection.clear();
       return;
     }
@@ -1414,7 +1384,6 @@ class _ReaderPageState extends State<ReaderPage>
     if (_paginated) {
       if (!_paged.ready) return;
       if (_paged.pageBy(direction)) {
-        AppHaptics.play(context, HapticCue.pageTurn);
         return;
       }
       _continueChapter(direction);
@@ -1438,10 +1407,6 @@ class _ReaderPageState extends State<ReaderPage>
                       double.infinity,
                     ))
             .clamp(position.minScrollExtent, position.maxScrollExtent);
-    AppHaptics.play(
-      context,
-      target != position.pixels ? HapticCue.pageTurn : HapticCue.boundary,
-    );
     if (widget.state.reduceMotion || MediaQuery.disableAnimationsOf(context)) {
       _scroll.jumpTo(target);
     } else {
@@ -2003,19 +1968,6 @@ class _ReaderPageState extends State<ReaderPage>
           MediaQuery.viewPaddingOf(context).top,
           AppWindowInsets.viewPaddingOf(context).top,
         );
-
-  double _chromeStatusInset(BuildContext context) => _hideSystemStatus
-      ? (_systemStatusExtent(context) - MediaQuery.viewPaddingOf(context).top)
-            .clamp(0.0, double.infinity)
-      : 0;
-
-  double _readerHeaderTop(BuildContext context) {
-    final safe = MediaQuery.viewPaddingOf(context).top;
-    return math.max(
-      LocalPlatform.ios ? safe : 0,
-      safe + _chromeStatusInset(context) - 6,
-    );
-  }
 
   Widget _pagedLeaf(
     ReaderLeaf page,
@@ -2995,10 +2947,7 @@ class _ReaderPageState extends State<ReaderPage>
 
   void _bookDetails() {
     final openDetail = widget.onOpenBookDetail;
-    if (openDetail == null ||
-        _toolsOpen ||
-        _catalogueOpen ||
-        _findOpen) {
+    if (openDetail == null || _toolsOpen || _catalogueOpen || _findOpen) {
       return;
     }
     _cancelExitRequest();
@@ -3138,9 +3087,6 @@ class _ReaderPageState extends State<ReaderPage>
     );
   }
 
-  double _readerHeaderExtent(BuildContext context) =>
-      math.max(46, MediaQuery.textScalerOf(context).scale(16) * 1.25);
-
   Widget _readerHeader(BuildContext context) => Listener(
     onPointerDown: (_) => _contentTapSurface.commitPreview(),
     child: ReaderChromeLayer(
@@ -3148,89 +3094,94 @@ class _ReaderPageState extends State<ReaderPage>
       animation: _chrome,
       interactionThreshold: 0,
       slide: const Offset(0, -1),
-      child: ControlMaterialScope.chrome(
-        child: ActiveListenableBuilder(
-          listenable: Listenable.merge([
-            widget.state.settingsChanges,
-            widget.state.historyChanges,
-          ]),
-          builder: (context) {
-            final safe = MediaQuery.viewPaddingOf(context);
-            final canOpenDetails = widget.onOpenBookDetail != null;
-            return Padding(
-              padding: EdgeInsets.fromLTRB(
-                16 + safe.left,
-                _readerHeaderTop(context),
-                16 + safe.right,
-                16,
+      child: ActiveListenableBuilder(
+        listenable: Listenable.merge([
+          widget.state.settingsChanges,
+          widget.state.historyChanges,
+        ]),
+        builder: (context) {
+          final safe = MediaQuery.viewPaddingOf(context);
+          final canOpenDetails = widget.onOpenBookDetail != null;
+          final dark = _readerPreferences.darkPaper(
+            Theme.of(context).brightness == Brightness.dark,
+          );
+          final surface = dark
+              ? const Color(0xFF1E2022)
+              : const Color(0xFFFAF9F6);
+          final fg = dark ? const Color(0xFFE5E4E0) : const Color(0xFF242424);
+          final divider = dark
+              ? const Color(0xFF333639)
+              : const Color(0xFFE4E2DD);
+          return Material(
+            color: surface,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border(bottom: BorderSide(color: divider, width: 0.75)),
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Row(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  4 + safe.left,
+                  safe.top + 4,
+                  4 + safe.right,
+                  4,
+                ),
+                child: SizedBox(
+                  height: 44,
+                  child: Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      SizedBox(
-                        width: 46,
-                        child: Align(
-                          alignment: Alignment.centerLeft,
-                          child: GlassIconButton(
-                            key: const ValueKey('reader-back-entry'),
-                            icon: CupertinoIcons.back,
-                            label: widget.directEntry ? '返回' : '返回详情',
-                            onPressed: () {
-                              dismissNovelFeedback(context);
-                              unawaited(_exitReader());
-                            },
-                          ),
-                        ),
+                      IconButton(
+                        key: const ValueKey('reader-back-entry'),
+                        icon: Icon(Icons.arrow_back, size: 20, color: fg),
+                        tooltip: widget.directEntry ? '返回' : '返回详情',
+                        onPressed: () {
+                          dismissNovelFeedback(context);
+                          unawaited(_exitReader());
+                        },
                       ),
                       Expanded(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: Semantics(
-                            button: canOpenDetails,
-                            child: JellyTapSurface(
-                              key: const ValueKey('reader-title-details'),
-                              onTap: canOpenDetails ? _bookDetails : null,
-                              haptic: canOpenDetails ? HapticCue.action : null,
-                              child: AppText(
-                                _sourceBook.title,
-                                key: const ValueKey('reader-header-book-title'),
-                                textAlign: TextAlign.center,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontSize: 16,
-                                  height: 1.25,
-                                  fontWeight: FontWeight.w700,
-                                ),
+                        child: InkWell(
+                          key: const ValueKey('reader-title-details'),
+                          onTap: canOpenDetails ? _bookDetails : null,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 8,
+                            ),
+                            child: AppText(
+                              _sourceBook.title,
+                              key: const ValueKey('reader-header-book-title'),
+                              textAlign: TextAlign.center,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 15.5,
+                                height: 1.25,
+                                fontWeight: FontWeight.w600,
+                                color: fg,
                               ),
                             ),
                           ),
                         ),
                       ),
-                      SizedBox(
-                        width: 46,
-                        child: GlassMenuAnchor(
-                          child: Builder(
-                            builder: (menuContext) => GlassIconButton(
-                              key: const ValueKey('reader-more-entry'),
-                              icon: CupertinoIcons.ellipsis,
-                              label: '更多',
-                              onPressed: () =>
-                                  unawaited(_openMoreMenu(menuContext)),
-                            ),
+                      GlassMenuAnchor(
+                        child: Builder(
+                          builder: (menuContext) => IconButton(
+                            key: const ValueKey('reader-more-entry'),
+                            icon: Icon(Icons.more_horiz, size: 20, color: fg),
+                            tooltip: '更多',
+                            onPressed: () =>
+                                unawaited(_openMoreMenu(menuContext)),
                           ),
                         ),
                       ),
                     ],
                   ),
-                ],
+                ),
               ),
-            );
-          },
-        ),
+            ),
+          );
+        },
       ),
     ),
   );
@@ -3435,51 +3386,32 @@ class _ReaderPageState extends State<ReaderPage>
     required IconData icon,
     required String label,
     required VoidCallback? onPressed,
-    int activation = 0,
+    required Color foreground,
+    required Color disabledColor,
   }) => Expanded(
-    child: Semantics(
-      button: true,
-      enabled: onPressed != null,
-      label: label,
-      child: JellyTapSurface(
-        key: key,
-        onTap: onPressed,
-        child: SizedBox(
-          height: DockLayout.heightOf(context),
-          child: Center(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ArchiveIconContact(
-                  pressed: false,
-                  activation: activation,
-                  child: ArchiveIcon(
-                    icon,
-                    size: DockLayout.iconSize,
-                    color: onPressed == null
-                        ? Theme.of(context).disabledColor
-                        : null,
-                  ),
-                ),
-                const SizedBox(height: DockLayout.labelGap),
-                Flexible(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: AppText(
-                      label,
-                      maxLines: 1,
-                      style: TextStyle(
-                        fontSize: DockLayout.labelFontSize,
-                        color: onPressed == null
-                            ? Theme.of(context).disabledColor
-                            : null,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+    child: InkWell(
+      key: key,
+      onTap: onPressed,
+      child: SizedBox(
+        height: 52,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              icon,
+              size: 19,
+              color: onPressed == null ? disabledColor : foreground,
             ),
-          ),
+            const SizedBox(height: 3),
+            AppText(
+              label,
+              maxLines: 1,
+              style: TextStyle(
+                fontSize: 11,
+                color: onPressed == null ? disabledColor : foreground,
+              ),
+            ),
+          ],
         ),
       ),
     ),
@@ -3495,180 +3427,182 @@ class _ReaderPageState extends State<ReaderPage>
       final dark = _readerPreferences.darkPaper(
         Theme.of(context).brightness == Brightness.dark,
       );
-      final dockAnimation = _chrome.drive(
-        CurveTween(curve: const Interval(0, .90)),
-      );
-      final progressAnimation = _chrome.drive(
-        CurveTween(curve: const Interval(.10, 1)),
-      );
+      final surface = dark ? const Color(0xFF1E2022) : const Color(0xFFFAF9F6);
+      final fg = dark ? const Color(0xFFE5E4E0) : const Color(0xFF242424);
+      final muted = dark ? const Color(0xFF666A70) : const Color(0xFFB5B2AA);
+      final divider = dark ? const Color(0xFF333639) : const Color(0xFFE4E2DD);
+      final safe = MediaQuery.viewPaddingOf(context);
       return Listener(
         onPointerDown: (_) => _contentTapSurface.commitPreview(),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 620),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (_autoPaused)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: GlassTextButton(
-                    key: const ValueKey('reader-auto-resume'),
-                    onPressed: _startAutoScroll,
-                    child: AppText(_paginated ? '继续自动翻页' : '继续自动滚动'),
-                  ),
-                ),
-              ReaderChromeLayer(
-                animation: progressAnimation,
-                interactionThreshold: 0,
-                maintainSize: true,
-                slide: const Offset(0, 1.28),
-                curve: NovelMotion.settle,
-                scaleFrom: .90,
-                clip: false,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: DockLayout.widthFor(5) - 32,
-                  ),
-                  child: ReaderChromeValueBuilder(
-                    visibility: progressAnimation,
-                    valueListenable: _chromeSourceProgress,
-                    builder: (context, source) {
-                      final sourceFraction =
-                          !_paginated &&
-                              source?.chapter == _chapter &&
-                              source?.generation == _contentGeneration &&
-                              identical(source?.content, _currentContent)
-                          ? source?.fraction
-                          : null;
-                      return ReaderChapterProgress(
-                        key: ValueKey((
-                          'reader-chrome-progress',
-                          _sourceBook.chapters.isEmpty
-                              ? 0
-                              : _sourceBook.chapters[_chapter].id,
-                        )),
-                        compact: true,
-                        chapterLabel: _sourceBook.chapters.isEmpty
-                            ? '目录为空'
-                            : '第${_authoredDirectory ? _directoryOrdinal + 1 : _chapter + 1}章',
-                        position: _paginated || sourceFraction != null
-                            ? _currentPosition()
-                            : null,
-                        progressFraction: sourceFraction,
-                        onFind: _findInChapter,
-                        onSeek: _commitChromeProgress,
-                        onPrevious: _chapter > 0
-                            ? () => _go(_chapter - 1)
-                            : null,
-                        onNext: _chapter + 1 < _sourceBook.chapters.length
-                            ? () => _go(_chapter + 1)
-                            : null,
-                        onPreview: (value) {
-                          if (generation == _contentGeneration) {
-                            _previewChromeProgress(value);
-                          }
-                        },
-                        onCommitted: (value) {
-                          if (generation == _contentGeneration) {
-                            _commitChromeProgress(value);
-                          }
-                        },
-                        onPreviewChanged: (active) {
-                          if (generation != _contentGeneration) return;
-                          _chromeProgressActive = active;
-                          _typographyPreviewing = active;
-                          if (active) {
-                            _selection.clear();
-                            _stopAutoScroll();
-                            _clearBookmarkLanding();
-                          }
-                        },
-                      );
-                    },
-                  ),
-                ),
+        child: ReaderChromeLayer(
+          animation: _chrome,
+          interactionThreshold: 0,
+          maintainSize: true,
+          slide: const Offset(0, 1),
+          curve: Curves.easeOutCubic,
+          scaleFrom: 1,
+          clip: true,
+          child: Material(
+            color: surface,
+            child: DecoratedBox(
+              key: _readerDockKey,
+              decoration: BoxDecoration(
+                border: Border(top: BorderSide(color: divider, width: 0.75)),
               ),
-              const SizedBox(height: 10),
-              ReaderChromeLayer(
-                animation: dockAnimation,
-                interactionThreshold: 0,
-                maintainSize: true,
-                slide: const Offset(0, 1),
-                curve: NovelMotion.settle,
-                scaleFrom: .96,
-                clip: false,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: DockLayout.widthFor(6),
-                  ),
-                  child: GlassMenuAnchor(
-                    child: KeyedSubtree(
-                      key: _readerDockKey,
-                      child: LiquidGlass(
-                        key: const ValueKey('reader-liquid-dock'),
-                        radius: DockLayout.heightOf(context) / 2,
-                        thickness: 16,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: DockLayout.horizontalInset,
-                        ),
-                        child: Row(
-                          children: [
-                            _readerAction(
-                              key: const ValueKey('reader-catalogue-entry'),
-                              icon: CupertinoIcons.list_bullet,
-                              label: '目录',
-                              onPressed: _sourceBook.chapters.isEmpty
-                                  ? null
-                                  : _catalogue,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  safe.left,
+                  0,
+                  safe.right,
+                  safe.bottom,
+                ),
+                child: Column(
+                  key: const ValueKey('reader-liquid-dock'),
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (_autoPaused) ...[
+                      InkWell(
+                        key: const ValueKey('reader-auto-resume'),
+                        onTap: _startAutoScroll,
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                          decoration: BoxDecoration(
+                            border: Border(
+                              bottom: BorderSide(color: divider, width: 0.75),
                             ),
-                            _readerAction(
-                              key: const ValueKey('reader-bookmarks-entry'),
-                              icon: CupertinoIcons.bookmark,
-                              label: '书签',
-                              onPressed: () => _settings(
-                                bookmarks: true,
-                                scope: ReaderToolsScope.bookmarks,
-                              ),
-                            ),
-                            _readerAction(
-                              key: const ValueKey('reader-settings-entry'),
-                              icon: CupertinoIcons.textformat,
-                              label: '外观',
-                              onPressed: () => _settings(
-                                scope: ReaderToolsScope.appearance,
-                              ),
-                            ),
-                            _readerAction(
-                              key: const ValueKey('reader-operations-entry'),
-                              icon: CupertinoIcons.slider_horizontal_3,
-                              label: '操作',
-                              onPressed: () => _settings(
-                                scope: ReaderToolsScope.operations,
-                              ),
-                            ),
-                            _readerAction(
-                              key: const ValueKey('reader-find-entry'),
-                              icon: CupertinoIcons.search,
-                              label: '查找',
-                              onPressed: _ready ? _findInChapter : null,
-                            ),
-                            _readerAction(
-                              key: const ValueKey('reader-night-entry'),
-                              icon: dark
-                                  ? CupertinoIcons.sun_max
-                                  : CupertinoIcons.moon,
-                              label: dark ? '日间' : '夜读',
-                              activation: _nightIconActivation,
-                              onPressed: _toggleNightReading,
-                            ),
-                          ],
+                          ),
+                          child: AppText(
+                            _paginated ? '继续自动翻页' : '继续自动滚动',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(fontSize: 13, color: fg),
+                          ),
                         ),
                       ),
+                    ],
+                    ReaderChromeValueBuilder(
+                      visibility: _chrome,
+                      valueListenable: _chromeSourceProgress,
+                      builder: (context, source) {
+                        final sourceFraction =
+                            !_paginated &&
+                                source?.chapter == _chapter &&
+                                source?.generation == _contentGeneration &&
+                                identical(source?.content, _currentContent)
+                            ? source?.fraction
+                            : null;
+                        return ReaderChapterProgress(
+                          key: ValueKey((
+                            'reader-chrome-progress',
+                            _sourceBook.chapters.isEmpty
+                                ? 0
+                                : _sourceBook.chapters[_chapter].id,
+                          )),
+                          compact: true,
+                          chapterLabel: _sourceBook.chapters.isEmpty
+                              ? '目录为空'
+                              : '第${_authoredDirectory ? _directoryOrdinal + 1 : _chapter + 1}章',
+                          position: _paginated || sourceFraction != null
+                              ? _currentPosition()
+                              : null,
+                          progressFraction: sourceFraction,
+                          onFind: _findInChapter,
+                          onSeek: _commitChromeProgress,
+                          onPrevious: _chapter > 0
+                              ? () => _go(_chapter - 1)
+                              : null,
+                          onNext: _chapter + 1 < _sourceBook.chapters.length
+                              ? () => _go(_chapter + 1)
+                              : null,
+                          onPreview: (value) {
+                            if (generation == _contentGeneration) {
+                              _previewChromeProgress(value);
+                            }
+                          },
+                          onCommitted: (value) {
+                            if (generation == _contentGeneration) {
+                              _commitChromeProgress(value);
+                            }
+                          },
+                          onPreviewChanged: (active) {
+                            if (generation != _contentGeneration) return;
+                            _chromeProgressActive = active;
+                            _typographyPreviewing = active;
+                            if (active) {
+                              _selection.clear();
+                              _stopAutoScroll();
+                              _clearBookmarkLanding();
+                            }
+                          },
+                        );
+                      },
                     ),
-                  ),
+                    Divider(height: 0.75, thickness: 0.75, color: divider),
+                    GlassMenuAnchor(
+                      child: Row(
+                        children: [
+                          _readerAction(
+                            key: const ValueKey('reader-catalogue-entry'),
+                            icon: Icons.format_list_bulleted,
+                            label: '目录',
+                            foreground: fg,
+                            disabledColor: muted,
+                            onPressed: _sourceBook.chapters.isEmpty
+                                ? null
+                                : _catalogue,
+                          ),
+                          _readerAction(
+                            key: const ValueKey('reader-bookmarks-entry'),
+                            icon: Icons.bookmark_border,
+                            label: '书签',
+                            foreground: fg,
+                            disabledColor: muted,
+                            onPressed: () =>
+                                _settings(scope: ReaderToolsScope.bookmarks),
+                          ),
+                          _readerAction(
+                            key: const ValueKey('reader-settings-entry'),
+                            icon: Icons.text_fields,
+                            label: '外观',
+                            foreground: fg,
+                            disabledColor: muted,
+                            onPressed: () =>
+                                _settings(scope: ReaderToolsScope.appearance),
+                          ),
+                          _readerAction(
+                            key: const ValueKey('reader-operations-entry'),
+                            icon: Icons.tune,
+                            label: '操作',
+                            foreground: fg,
+                            disabledColor: muted,
+                            onPressed: () =>
+                                _settings(scope: ReaderToolsScope.operations),
+                          ),
+                          _readerAction(
+                            key: const ValueKey('reader-find-entry'),
+                            icon: Icons.search,
+                            label: '查找',
+                            foreground: fg,
+                            disabledColor: muted,
+                            onPressed: _ready ? _findInChapter : null,
+                          ),
+                          _readerAction(
+                            key: const ValueKey('reader-night-entry'),
+                            icon: dark
+                                ? Icons.light_mode_outlined
+                                : Icons.dark_mode_outlined,
+                            label: dark ? '日间' : '夜读',
+                            foreground: fg,
+                            disabledColor: muted,
+                            onPressed: _toggleNightReading,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
+            ),
           ),
         ),
       );
@@ -3745,7 +3679,6 @@ class _ReaderPageState extends State<ReaderPage>
                     showBattery: preferences.hideSystemStatus,
                     statusFontSize: footer ? null : preferences.statusFontSize,
                     statusBand: !footer,
-                    transparentPaper: preferences.backgroundImage != null,
                     chrome: _chrome,
                     reduceMotion: widget.state.reduceMotion,
                     sourceFraction: _scrollSourceFraction,
@@ -3868,37 +3801,18 @@ class _ReaderPageState extends State<ReaderPage>
                           onSelect: () {
                             _stopAutoScroll();
                           },
-                          child: ReaderTouchSurface(
-                            canRecord: () =>
-                                _activityEligible && !_selection.value,
-                            child: ReaderTapSurface(
-                              key: const ValueKey('reader-content-tap'),
-                              controller: _contentTapSurface,
-                              onTapUp: _contentTap,
-                              onPreview: (_) => null,
-                              child: _article(context, chapter, appDark),
-                            ),
+                          child: ReaderTapSurface(
+                            key: const ValueKey('reader-content-tap'),
+                            controller: _contentTapSurface,
+                            onTapUp: _contentTap,
+                            onPreview: (_) => null,
+                            child: _article(context, chapter, appDark),
                           ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-            ),
-          ),
-          Positioned.fill(
-            child: ReaderChromeLayer(
-              key: const ValueKey('reader-chrome-edge-blur'),
-              animation: _chrome,
-              child: ReaderEdgeBlur(
-                animation: _chrome,
-                topInset:
-                    _readerHeaderTop(context) -
-                    MediaQuery.viewPaddingOf(context).top,
-                headerExtent: _readerHeaderExtent(context),
-                compact: _hideSystemStatus,
-                blurBottom: true,
               ),
             ),
           ),
@@ -3917,21 +3831,13 @@ class _ReaderPageState extends State<ReaderPage>
           _readerScrollInformation(chapter),
           _readerScrollInformation(chapter, footer: true),
           Positioned(top: 0, left: 0, right: 0, child: _readerHeader(context)),
-          Align(
-            alignment: Alignment.bottomCenter,
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                MediaQuery.paddingOf(context).left,
-                0,
-                MediaQuery.paddingOf(context).right,
-                readerDockBottomPadding(context) -
-                    (LocalPlatform.ios ? readerDockPaintPadding.bottom : 0),
-              ),
-              child: Padding(
-                key: const ValueKey('reader-chrome-dock'),
-                padding: readerDockPaintPadding,
-                child: _readerBottomControls(context),
-              ),
+          Positioned(
+            bottom: 0,
+            left: 0,
+            right: 0,
+            child: KeyedSubtree(
+              key: const ValueKey('reader-chrome-dock'),
+              child: _readerBottomControls(context),
             ),
           ),
         ],
@@ -4423,11 +4329,8 @@ class _ReaderPageState extends State<ReaderPage>
               value: novelSystemUiStyle(
                 ThemeData.estimateBrightnessForColor(prefs.background(dark)),
               ),
-              child: ReaderBackground(
-                store: widget.state.backgrounds,
-                preferences: prefs,
-                paper: prefs.background(dark),
-                reduceMotion: widget.state.reduceMotion,
+              child: ColoredBox(
+                color: prefs.background(dark),
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
@@ -4483,13 +4386,6 @@ class _ReaderPageState extends State<ReaderPage>
                                 sourceChapter: chapterIndex,
                               ),
                               pageBuilderKey: rowSpec,
-                              backgroundBuilder: (child) => ReaderBackground(
-                                store: widget.state.backgrounds,
-                                preferences: prefs,
-                                paper: prefs.background(dark),
-                                reduceMotion: widget.state.reduceMotion,
-                                child: child,
-                              ),
                             )
                           : _scrollArticle(
                               prefs,
@@ -4507,12 +4403,7 @@ class _ReaderPageState extends State<ReaderPage>
         ),
   );
 
-  Future<void> _settings({
-    bool bookmarks = false,
-    String? initialTab,
-    ReaderToolsScope scope = ReaderToolsScope.all,
-    bool fromDock = true,
-  }) async {
+  Future<void> _settings({required ReaderToolsScope scope}) async {
     _cancelExitRequest();
     if (_toolsOpen || _catalogueOpen || _findOpen) return;
     _selection.clear();
@@ -4524,8 +4415,8 @@ class _ReaderPageState extends State<ReaderPage>
       final position = _currentPosition();
       final action = await showJellySheet<ReaderToolAction>(
         context: context,
-        anchor: fromDock ? _readerDockAnchor : null,
-        sourceContext: !fromDock || _chrome.value == 0
+        anchor: _readerDockAnchor,
+        sourceContext: _chrome.value == 0
             ? null
             : _readerDockKey.currentContext,
         reduceMotion: widget.state.reduceMotion,
@@ -4566,8 +4457,6 @@ class _ReaderPageState extends State<ReaderPage>
               true,
             );
           },
-          initialBookmarks: bookmarks,
-          initialTab: initialTab,
           scope: scope,
           onPreferencesChanged: _applyReaderPreferences,
           onStyleScopeChanged: _applyStyleScope,
@@ -4631,7 +4520,7 @@ class _ReaderPageState extends State<ReaderPage>
       case ReaderOpenIllustrations():
         _toolsOpen = false;
         await _openIllustrationLayout();
-      case ReaderOpenListening() || ReaderOpenHandoff() || null:
+      case null:
         break;
     }
   }

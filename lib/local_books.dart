@@ -45,7 +45,6 @@ import 'reader_coordinate_map.dart';
 
 export 'book_identity.dart' show localBookIdStart, isLocalBook;
 
-part 'local_book_handoff.dart';
 part 'local_book_maintenance.dart';
 part 'local_book_links.dart';
 part 'local_document_links.dart';

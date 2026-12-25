@@ -15,8 +15,6 @@ abstract final class LocalPlatform {
   static bool get harmony => false;
   static bool get website => ios || harmony;
   static bool get readerAppearance => android || ios || harmony;
-  static bool get listening => android || ios || harmony;
-  static bool get nearbyReading => android || ios || harmony;
   static bool get fileActions => android || ios || harmony;
   static bool get storageDiagnostics => android || ios || harmony;
   static bool get volumePaging => android || harmony;
@@ -26,10 +24,6 @@ abstract final class LocalPlatform {
         'name': name,
       }) ??
       false;
-  static Future<String?> importBackup() =>
-      channel.invokeMethod<String>('importBackup');
-  static Future<Map<Object?, Object?>?> importLegacyData() =>
-      channel.invokeMapMethod<Object?, Object?>('importLegacyData');
 
   /// Exports an app-owned file via the platform save picker.
   /// Returns `false` if the user cancels the picker.
@@ -77,8 +71,6 @@ abstract final class LocalPlatform {
     return (path: path, name: name, size: size.toInt());
   }
 
-  static Future<void> shareText(String text) =>
-      channel.invokeMethod<void>('shareText', {'text': text});
   static Future<bool> saveBookImage(
     Uint8List bytes,
     String name, {
@@ -105,18 +97,6 @@ abstract final class LocalPlatform {
       authorizationToken: authorizationToken,
     );
   }
-
-  /// Compatibility entry for image callers; backups keep exportBackup.
-  static Future<bool> exportImage(
-    Uint8List bytes,
-    String name, {
-    String? authorizationToken,
-  }) => _saveGalleryImage(
-    'exportImage',
-    bytes,
-    name,
-    authorizationToken: authorizationToken,
-  );
 
   static Future<bool> _saveGalleryImage(
     String method,

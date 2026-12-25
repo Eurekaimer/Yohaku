@@ -17,9 +17,6 @@ import '../statistics/reading_session.dart';
 import '../statistics/reading_session_store.dart';
 import 'book_detail_page.dart';
 
-/// Sort options for [YohakuLibraryPage].
-enum YohakuLibrarySort { recentRead, recentImported, title, author, progress }
-
 /// Status filter tabs for [YohakuLibraryPage].
 enum YohakuLibraryFilter { all, unread, reading, completed }
 
@@ -31,16 +28,12 @@ class YohakuLibraryPage extends StatefulWidget {
     required this.libraryState,
     required this.sessionStore,
     required this.onOpenReader,
-    this.initialSort = YohakuLibrarySort.recentRead,
-    this.onSortChanged,
   });
 
   final LocalNovelRepository repository;
   final LibraryState libraryState;
   final ReadingSessionStore sessionStore;
   final void Function(Novel novel) onOpenReader;
-  final YohakuLibrarySort initialSort;
-  final ValueChanged<YohakuLibrarySort>? onSortChanged;
 
   @override
   State<YohakuLibraryPage> createState() => _YohakuLibraryPageState();
@@ -51,11 +44,13 @@ class _YohakuLibraryPageState extends State<YohakuLibraryPage> {
   final FocusNode _searchFocusNode = FocusNode();
   final Map<int, String> _originalFileNames = <int, String>{};
 
-  late YohakuLibrarySort _sort = widget.initialSort;
+  YohakuLibrarySort get _sort => widget.libraryState.librarySort;
   YohakuLibraryFilter _filter = YohakuLibraryFilter.all;
   bool _searchOpen = false;
   String _searchQuery = '';
   bool _importing = false;
+  int _importIndex = 0;
+  int _importTotal = 0;
   bool _indexingFileNames = false;
 
   @override
@@ -75,9 +70,6 @@ class _YohakuLibraryPageState extends State<YohakuLibraryPage> {
       _attachListeners(widget);
       _originalFileNames.clear();
       unawaited(_refreshOriginalFileNames());
-    }
-    if (oldWidget.initialSort != widget.initialSort) {
-      _sort = widget.initialSort;
     }
   }
 
@@ -173,10 +165,12 @@ class _YohakuLibraryPageState extends State<YohakuLibraryPage> {
     }
   }
 
-  void _setSort(YohakuLibrarySort next) {
-    if (_sort == next) return;
-    setState(() => _sort = next);
-    widget.onSortChanged?.call(next);
+  Future<void> _setSort(YohakuLibrarySort next) async {
+    try {
+      await widget.libraryState.setLibrarySort(next);
+    } catch (_) {
+      _showSnackBar('书库排序保存失败，请重试');
+    }
   }
 
   void _showSnackBar(String message) {
@@ -201,14 +195,21 @@ class _YohakuLibraryPageState extends State<YohakuLibraryPage> {
     }
     if (picked.isEmpty) return;
 
-    setState(() => _importing = true);
+    if (mounted) {
+      setState(() {
+        _importing = true;
+        _importTotal = picked.length;
+        _importIndex = 1;
+      });
+    }
     final toRelease = <BookDocumentSelection>[...picked];
     var importedCount = 0;
     final duplicates = <({String fileName, Novel existing})>[];
     final failures = <String>[];
 
     try {
-      for (final rawSelection in picked) {
+      for (final (index, rawSelection) in picked.indexed) {
+        if (mounted && index > 0) setState(() => _importIndex = index + 1);
         BookDocumentSelection staged;
         try {
           staged = await documents.stageForImport(rawSelection);
@@ -312,13 +313,11 @@ class _YohakuLibraryPageState extends State<YohakuLibraryPage> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (importedCount > 0) ...[
-                Text(
-                  '成功导入 $importedCount 本新书。',
-                  style: YohakuTypography.body(colors.primaryText, size: 14),
-                ),
-                const SizedBox(height: YohakuSpacing.md),
-              ],
+              Text(
+                '已导入 $importedCount 本 · 重复 ${duplicates.length} 本 · 失败 ${failures.length} 个',
+                style: YohakuTypography.body(colors.primaryText, size: 14),
+              ),
+              const SizedBox(height: YohakuSpacing.md),
               if (duplicates.isNotEmpty) ...[
                 Text(
                   '以下文件内容与书库中已有书籍完全相同，已跳过导入以保留原有阅读进度：',
@@ -979,6 +978,14 @@ class _YohakuLibraryPageState extends State<YohakuLibraryPage> {
               ),
             ),
 
+            if (_importing && _importTotal > 1)
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  '导入中 ($_importIndex/$_importTotal)…',
+                  style: YohakuTypography.caption(colors.secondaryText),
+                ),
+              ),
             if (_importing)
               LinearProgressIndicator(
                 minHeight: 1.5,

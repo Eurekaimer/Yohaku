@@ -32,8 +32,6 @@ class YohakuSettingsPage extends StatefulWidget {
     required this.sessionStore,
     required this.onLibraryChanged,
     this.profileStore,
-    this.currentLibrarySortLabel = '最近阅读',
-    this.onSelectDefaultSort,
   });
 
   final LocalNovelRepository repository;
@@ -41,8 +39,6 @@ class YohakuSettingsPage extends StatefulWidget {
   final ReadingSessionStore sessionStore;
   final UserProfileStore? profileStore;
   final VoidCallback onLibraryChanged;
-  final String currentLibrarySortLabel;
-  final VoidCallback? onSelectDefaultSort;
 
   @override
   State<YohakuSettingsPage> createState() => _YohakuSettingsPageState();
@@ -89,7 +85,6 @@ class _YohakuSettingsPageState extends State<YohakuSettingsPage> {
     widget.libraryState.settingsChanges,
     widget.libraryState.readerSettingsChanges,
     widget.libraryState.fonts,
-    widget.libraryState.organization,
     widget.sessionStore,
     _effectiveProfileStore,
   ]);
@@ -1036,7 +1031,6 @@ class _YohakuSettingsPageState extends State<YohakuSettingsPage> {
             final lineHeight = state.lineHeight.clamp(1.3, 2.2);
             final paragraphGap = prefs.paragraphGap.clamp(0.0, 28.0);
             final margin = prefs.bindingMargin.clamp(12.0, 40.0);
-            final copyOriginalsOnImport = !state.organization.linkLocalBooks;
 
             return ListView(
               padding: const EdgeInsets.fromLTRB(
@@ -1167,6 +1161,14 @@ class _YohakuSettingsPageState extends State<YohakuSettingsPage> {
                   selected: state.theme == ThemeMode.dark,
                   onTap: () => state.setTheme(ThemeMode.dark),
                 ),
+                _hairline(colors),
+                _switchRow(
+                  colors: colors,
+                  title: '关闭启动与页面过渡动画',
+                  subtitle: '直接显示页面，不使用淡入或缩放效果。',
+                  value: state.reduceMotion,
+                  onChanged: state.setReduceMotion,
+                ),
 
                 // -------------------------------------------------------------
                 // Reading
@@ -1279,27 +1281,6 @@ class _YohakuSettingsPageState extends State<YohakuSettingsPage> {
                 // -------------------------------------------------------------
                 const SizedBox(height: YohakuSpacing.sectionGap),
                 _sectionHeader(colors, 'Library'),
-                _navigationRow(
-                  colors: colors,
-                  title: '默认排序',
-                  trailingText: widget.currentLibrarySortLabel,
-                  onTap: widget.onSelectDefaultSort,
-                ),
-                _hairline(colors),
-                _switchRow(
-                  colors: colors,
-                  title: '导入时复制原文件到应用目录',
-                  subtitle: '保留受管原文件副本，确保随时可导出、分享与完整备份',
-                  value: copyOriginalsOnImport,
-                  onChanged: (copyOriginal) async {
-                    try {
-                      await state.organization.setLinkLocalBooks(!copyOriginal);
-                    } catch (error) {
-                      _showSnackBar('保存设置失败：$error');
-                    }
-                  },
-                ),
-                _hairline(colors),
                 _actionRow(
                   colors: colors,
                   title: '清理封面内存缓存',

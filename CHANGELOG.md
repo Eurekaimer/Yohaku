@@ -2,6 +2,16 @@
 
 All notable changes to **Yohaku** are documented in this file.
 
+## 1.1.0 — Minimalist Reader & Architecture Slimming
+
+- **Zero haptic vibration**: Removed haptic feedback across the app, deleted `AppHapticsPlugin.kt`, and stripped `android.permission.VIBRATE` from Release manifests.
+- **Flat rectangular reader chrome**: Replaced floating rounded reader toolbars and edge blur overlays with flush full-width rectangular top/bottom bars separated by `0.75px` hairline dividers; simplified reader appearance and page-turn panels.
+- **Multi-file SAF book import**: Switched Android document picking to direct `ACTION_OPEN_DOCUMENT` with `EXTRA_ALLOW_MULTIPLE` and added batch import progress feedback.
+- **Smarter reading session tracking & daily view**: Discards accidental sub-10s opens, coalesces same-book reopens within 5 minutes, and groups same-day sessions per book on the Statistics page with chronological time-period summaries (`HH:mm–HH:mm`) and inline period expansion.
+- **Transparent local file location**: Displays storage mode, original filename, full copyable local path, file status, size, and SHA-256 directly in Book Details with guidance to export to visible folders.
+- **Instant unbranded launch**: Unbranded paper launch background plus a default-on toggle in Settings to disable launch and route transition animations.
+- **P0 + P1 codebase & APK slimming**: Removed ~6,000+ lines of dead upstream Dart code (legacy shelf/handoff/backup/cover flight/dual timer) and 8 unused Android Kotlin classes (`WenkuApplication`, `FrameRatePlugin`, `HighRefreshRateController`, `RefreshRatePolicy`, unwired `OpenBook` flow), unbundled redundant icon assets, and enforced strict `arm64-v8a`-only native packaging.
+
 ## 1.0.0 — Initial Release
 
 - **Offline-first local reader**: Independent refactoring derived from the local EPUB/TXT/CJK reading engine of `mikufoxxx/Wenku8_Flutter` (and upstream `MewX/light-novel-library_Wenku8_Android`), with all online services, accounts, cloud sync, remote updates, telemetry, and unnecessary permissions removed. Release builds declare zero `INTERNET` permission.

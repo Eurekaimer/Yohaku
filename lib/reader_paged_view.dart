@@ -294,7 +294,6 @@ class ReaderPagedView extends StatefulWidget {
     this.pageBuilderKey,
     this.status,
     this.titleForAnchor,
-    this.backgroundBuilder,
     this.chapterKey,
     this.chapterTurnDirection = 0,
     this.previousChapter,
@@ -327,7 +326,6 @@ class ReaderPagedView extends StatefulWidget {
   /// Reader-owned status is part of the turning sheet, not pinned chrome.
   final Widget? status;
   final String Function(ReaderTextAnchor)? titleForAnchor;
-  final Widget Function(Widget child)? backgroundBuilder;
   final VoidCallback onReady, onChanged, onUserScroll;
   final ValueChanged<int> onBoundary;
   final ReadingPosition? position;
@@ -1656,13 +1654,12 @@ class _ReaderPagedViewState extends State<ReaderPagedView>
 
   Widget _surface(Widget child) => _effect == ReaderPageEffect.staggered
       ? child
-      : widget.backgroundBuilder?.call(child) ??
-            ColoredBox(
-              color: widget.preferences.background(
-                Theme.of(context).brightness == Brightness.dark,
-              ),
-              child: child,
-            );
+      : ColoredBox(
+          color: widget.preferences.background(
+            Theme.of(context).brightness == Brightness.dark,
+          ),
+          child: child,
+        );
 
   Widget _chapterSheet(Widget child, {required bool incoming}) {
     if (_effect == ReaderPageEffect.slide) {

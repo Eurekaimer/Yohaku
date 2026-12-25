@@ -12,23 +12,19 @@ import io.flutter.plugin.common.PluginRegistry
 
 /** Yohaku attaches strictly local, offline platform plugins only. */
 internal fun attachWenkuEnginePlugins(engine: FlutterEngine) {
-    if (!engine.plugins.has(AppHapticsPlugin::class.java)) engine.plugins.add(AppHapticsPlugin())
     if (!engine.plugins.has(WenkuHostPlugin::class.java)) engine.plugins.add(WenkuHostPlugin())
     if (!engine.plugins.has(ReaderControlsPlugin::class.java)) engine.plugins.add(ReaderControlsPlugin())
-    if (!engine.plugins.has(FrameRatePlugin::class.java)) engine.plugins.add(FrameRatePlugin())
 }
 
 class WenkuHostPlugin :
     FlutterPlugin,
     ActivityAware,
     PluginRegistry.ActivityResultListener,
-    PluginRegistry.RequestPermissionsResultListener,
-    PluginRegistry.NewIntentListener {
+    PluginRegistry.RequestPermissionsResultListener {
     private var toolsChannel: MethodChannel? = null
     private var tools: LocalTools? = null
     private var documents: BookDocuments? = null
     private var bookImports: BookDocumentImportSession<Uri>? = null
-    private var bookOpens: BookOpenRequests? = null
     private var documentsChannel: MethodChannel? = null
     private var activityBinding: ActivityPluginBinding? = null
 
@@ -37,7 +33,6 @@ class WenkuHostPlugin :
         bookImports = BookDocumentImportSession(File(binding.applicationContext.noBackupFilesDir, "book-import-staging")) { uri, target, max ->
             copySelectedBookDocument(resolver, uri, target, max)
         }
-        bookOpens = BookOpenRequests(binding.applicationContext)
         toolsChannel = MethodChannel(binding.binaryMessenger, "org.mewx.wenku8/local_tools").also {
             it.setMethodCallHandler { call, result ->
                 val attached = tools
@@ -58,7 +53,6 @@ class WenkuHostPlugin :
         detachActivity()
         bookImports?.close()
         bookImports = null
-        bookOpens = null
         toolsChannel?.setMethodCallHandler(null)
         documentsChannel?.setMethodCallHandler(null)
     }
@@ -66,18 +60,14 @@ class WenkuHostPlugin :
     override fun onAttachedToActivity(binding: ActivityPluginBinding) {
         activityBinding = binding
         tools = LocalTools(binding.activity)
-        documents = BookDocuments(binding.activity, checkNotNull(bookImports), checkNotNull(bookOpens))
+        documents = BookDocuments(binding.activity, checkNotNull(bookImports))
         binding.addActivityResultListener(this)
         binding.addRequestPermissionsResultListener(this)
-        binding.addOnNewIntentListener(this)
-        onNewIntent(binding.activity.intent)
-        documentsChannel?.invokeMethod("bookOpenAvailable", null)
     }
 
     private fun detachActivity() {
         activityBinding?.removeActivityResultListener(this)
         activityBinding?.removeRequestPermissionsResultListener(this)
-        activityBinding?.removeOnNewIntentListener(this)
         activityBinding = null
         tools?.close(); tools = null
         documents?.close(); documents = null
@@ -86,15 +76,6 @@ class WenkuHostPlugin :
     override fun onDetachedFromActivity() = detachActivity()
     override fun onDetachedFromActivityForConfigChanges() = detachActivity()
     override fun onReattachedToActivityForConfigChanges(binding: ActivityPluginBinding) = onAttachedToActivity(binding)
-
-    override fun onNewIntent(intent: Intent): Boolean {
-        if (bookOpens?.offer(intent) != true) return false
-        activityBinding?.activity?.let { activity ->
-            activity.intent = Intent(activity.intent).apply { action = Intent.ACTION_MAIN; data = null; type = null }
-        }
-        documentsChannel?.invokeMethod("bookOpenAvailable", null)
-        return true
-    }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean =
         (tools?.onActivityResult(requestCode, resultCode, data) ?: false) ||

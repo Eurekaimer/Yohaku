@@ -249,7 +249,20 @@ class _YohakuStatisticsPageState extends State<YohakuStatisticsPage> {
     final canGoNextYear = _selectedYear < maxYear;
     final canGoPrevYear = _selectedYear > minYear || _selectedYear > 2000;
 
-    final daySessions = store.sessionsForDay(_selectedDate);
+    final byBook = <String, List<ReadingSession>>{};
+    final latest = <String, DateTime>{};
+    for (final session in store.sessionsForDay(_selectedDate).reversed) {
+      final book = session.bookId;
+      (byBook[book] ??= []).add(session);
+      final end = latest[book];
+      if (end == null || session.endedAt.isAfter(end)) {
+        latest[book] = session.endedAt;
+      }
+    }
+    final groups = byBook.values.toList()
+      ..sort(
+        (a, b) => latest[b.first.bookId]!.compareTo(latest[a.first.bookId]!),
+      );
     final selectedDaySeconds = yearDaily[_selectedDate] ?? 0;
 
     return ColoredBox(
@@ -567,7 +580,7 @@ class _YohakuStatisticsPageState extends State<YohakuStatisticsPage> {
             const SizedBox(height: YohakuSpacing.md),
 
             // Selected day session list.
-            if (daySessions.isEmpty)
+            if (groups.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: YohakuSpacing.xl),
                 child: Text(
@@ -576,20 +589,21 @@ class _YohakuStatisticsPageState extends State<YohakuStatisticsPage> {
                 ),
               )
             else
-              for (var i = 0; i < daySessions.length; i++) ...<Widget>[
+              for (final (i, periods) in groups.indexed) ...<Widget>[
                 if (i > 0)
                   Divider(
                     height: YohakuSpacing.hairline,
                     thickness: YohakuSpacing.hairline,
                     color: colors.divider,
                   ),
-                _SessionRow(
-                  session: daySessions[i],
-                  selectedDateKey: _selectedDate,
-                  bookTitle: _resolveBookTitle(daySessions[i].bookId),
+                _BookPeriods(
+                  key: ValueKey((_selectedDate, periods.first.bookId)),
+                  periods: periods,
+                  day: _selectedDate,
+                  title: _resolveBookTitle(periods.first.bookId),
                   colors: colors,
-                  onEdit: () => _openSessionEditor(existing: daySessions[i]),
-                  onDelete: () => _confirmDeleteSession(daySessions[i]),
+                  edit: (session) => _openSessionEditor(existing: session),
+                  delete: _confirmDeleteSession,
                 ),
               ],
           ],
@@ -700,6 +714,121 @@ class _YearSwitcher extends StatelessWidget {
   }
 }
 
+class _BookPeriods extends StatefulWidget {
+  const _BookPeriods({
+    super.key,
+    required this.periods,
+    required this.day,
+    required this.title,
+    required this.colors,
+    required this.edit,
+    required this.delete,
+  });
+
+  final List<ReadingSession> periods;
+  final String day;
+  final String title;
+  final YohakuColors colors;
+  final ValueChanged<ReadingSession> edit;
+  final ValueChanged<ReadingSession> delete;
+
+  @override
+  State<_BookPeriods> createState() => _BookPeriodsState();
+}
+
+class _BookPeriodsState extends State<_BookPeriods> {
+  bool expanded = false;
+
+  Widget periodRow(ReadingSession session, {String? title}) => _SessionRow(
+    session: session,
+    selectedDateKey: widget.day,
+    bookTitle: title,
+    colors: widget.colors,
+    onEdit: () => widget.edit(session),
+    onDelete: () => widget.delete(session),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final periods = widget.periods;
+    if (periods.length == 1) {
+      return periodRow(periods.single, title: widget.title);
+    }
+    final colors = widget.colors;
+    final total = periods.fold<int>(
+      0,
+      (sum, period) =>
+          sum + (period.splitDurationByCivilDay()[widget.day] ?? 0),
+    );
+    final ranges = periods
+        .map((s) => _formatTimeRange(s.startedAt, s.endedAt, widget.day))
+        .join(' · ');
+    return Column(
+      children: [
+        Semantics(
+          expanded: expanded,
+          child: InkWell(
+            onTap: () => setState(() => expanded = !expanded),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: YohakuSpacing.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          widget.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: YohakuTypography.body(
+                            colors.primaryText,
+                            size: 15,
+                          ),
+                        ),
+                      ),
+                      _PeriodBadge(
+                        label: '${periods.length} 个时段',
+                        colors: colors,
+                      ),
+                      const SizedBox(width: YohakuSpacing.sm),
+                      Text(
+                        _formatDuration(total),
+                        style: YohakuTypography.monoSmall(
+                          colors.primaryText,
+                          size: 13,
+                        ),
+                      ),
+                      Icon(
+                        expanded ? Icons.expand_less : Icons.expand_more,
+                        color: colors.secondaryText,
+                        size: 20,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    ranges,
+                    style: YohakuTypography.monoSmall(
+                      colors.secondaryText,
+                      size: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (expanded)
+          for (final period in periods) ...[
+            Divider(height: YohakuSpacing.hairline, color: colors.divider),
+            periodRow(period),
+          ],
+      ],
+    );
+  }
+}
+
 class _SessionRow extends StatelessWidget {
   const _SessionRow({
     required this.session,
@@ -712,7 +841,7 @@ class _SessionRow extends StatelessWidget {
 
   final ReadingSession session;
   final String selectedDateKey;
-  final String bookTitle;
+  final String? bookTitle;
   final YohakuColors colors;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
@@ -743,19 +872,29 @@ class _SessionRow extends StatelessWidget {
               children: <Widget>[
                 Row(
                   children: <Widget>[
-                    Flexible(
-                      child: Text(
-                        bookTitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: YohakuTypography.body(
-                          colors.primaryText,
-                          size: 15,
-                        ).copyWith(fontWeight: FontWeight.w500),
+                    if (bookTitle case final title?)
+                      Flexible(
+                        child: Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: YohakuTypography.body(
+                            colors.primaryText,
+                            size: 15,
+                          ).copyWith(fontWeight: FontWeight.w500),
+                        ),
                       ),
+                    if (bookTitle != null)
+                      const SizedBox(width: YohakuSpacing.sm),
+                    _PeriodBadge(
+                      label: switch (session.source) {
+                        ReadingSessionSource.automatic => '自动',
+                        ReadingSessionSource.manual => '手动',
+                        ReadingSessionSource.imported => '导入',
+                        ReadingSessionSource.legacy => '旧版',
+                      },
+                      colors: colors,
                     ),
-                    const SizedBox(width: YohakuSpacing.sm),
-                    _SourceBadge(source: session.source, colors: colors),
                   ],
                 ),
                 const SizedBox(height: 4),
@@ -826,18 +965,11 @@ class _SessionRow extends StatelessWidget {
   }
 }
 
-class _SourceBadge extends StatelessWidget {
-  const _SourceBadge({required this.source, required this.colors});
+class _PeriodBadge extends StatelessWidget {
+  const _PeriodBadge({required this.label, required this.colors});
 
-  final ReadingSessionSource source;
+  final String label;
   final YohakuColors colors;
-
-  String get _label => switch (source) {
-    ReadingSessionSource.automatic => '自动',
-    ReadingSessionSource.manual => '手动',
-    ReadingSessionSource.imported => '导入',
-    ReadingSessionSource.legacy => '旧版',
-  };
 
   @override
   Widget build(BuildContext context) {
@@ -851,7 +983,7 @@ class _SourceBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(YohakuSpacing.radiusSubtle),
       ),
       child: Text(
-        _label,
+        label,
         style: YohakuTypography.caption(
           colors.mutedText,
         ).copyWith(fontSize: 10.5, height: 1.2),
@@ -1507,13 +1639,9 @@ String _formatTimeRange(
   final endKey = formatCivilDate(endedAt);
   final startHm = _formatHm(startedAt.hour, startedAt.minute);
   final endHm = _formatHm(endedAt.hour, endedAt.minute);
-  if (startKey == endKey) {
-    return '$startHm–$endHm';
-  }
-  if (startKey == selectedDateKey) {
-    return '$startHm–次日 $endHm';
-  }
-  return '前日 $startHm–$endHm';
+  final start = startKey == selectedDateKey ? startHm : '00:00';
+  final end = endKey == selectedDateKey ? endHm : '24:00';
+  return '$start–$end';
 }
 
 String _formatProgressSpan(double? before, double? after) {

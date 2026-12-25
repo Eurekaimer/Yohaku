@@ -11,10 +11,7 @@ import android.os.Build
 import android.view.WindowManager
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
-import java.io.ByteArrayOutputStream
 import java.io.File
-import java.nio.ByteBuffer
-import java.nio.charset.CodingErrorAction
 import java.util.concurrent.Executors
 import androidx.core.content.FileProvider
 
@@ -22,7 +19,7 @@ import androidx.core.content.FileProvider
 class LocalTools(private val activity: Activity) : MethodChannel.MethodCallHandler {
     private val io = Executors.newSingleThreadExecutor()
 
-    private enum class OpMode { EXPORT_TEXT, IMPORT_TEXT, EXPORT_FILE, IMPORT_FILE }
+    private enum class OpMode { EXPORT_TEXT, EXPORT_FILE, IMPORT_FILE }
     private data class Pending(
         val mode: OpMode,
         val result: MethodChannel.Result,
@@ -64,9 +61,6 @@ class LocalTools(private val activity: Activity) : MethodChannel.MethodCallHandl
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
-            "getKeepScreenOn" -> result.success(
-                activity.window.attributes.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON != 0
-            )
             "keepScreenOn" -> {
                 if (call.arguments == true) {
                     activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -74,20 +68,6 @@ class LocalTools(private val activity: Activity) : MethodChannel.MethodCallHandl
                     activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 }
                 result.success(null)
-            }
-            "shareText" -> {
-                val text = call.argument<String>("text") ?: ""
-                if (text.isBlank() || text.length > 20000) {
-                    result.error("input", "Invalid share text", null)
-                } else try {
-                    activity.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(Intent.EXTRA_TEXT, text)
-                    }, "分享"))
-                    result.success(null)
-                } catch (_: Exception) {
-                    result.error("share", "Share sheet did not open", null)
-                }
             }
             "shareFile" -> {
                 if (pendingShare != null || pending != null || closed) {
@@ -239,7 +219,7 @@ class LocalTools(private val activity: Activity) : MethodChannel.MethodCallHandl
                     }
                 }
             }
-            "saveImageToGallery", "exportImage", "saveBookImage" -> {
+            "saveImageToGallery", "saveBookImage" -> {
                 if (pending != null || pendingShare != null || closed) {
                     result.error("busy", "请先完成当前图片、文件或分享操作", null)
                     return
@@ -268,27 +248,22 @@ class LocalTools(private val activity: Activity) : MethodChannel.MethodCallHandl
                     }
                 } else saveGallery(image, result)
             }
-            "exportBackup", "importBackup" -> {
+            "exportBackup" -> {
                 if (pending != null || pendingShare != null || closed) {
                     result.error("busy", "A document operation is already active", null)
                     return
                 }
-                val text = if (call.method == "exportBackup") call.argument<String>("text") else null
-                if (call.method == "exportBackup" && (text == null || text.toByteArray(Charsets.UTF_8).size > MAX_TEXT_BYTES)) {
+                val text = call.argument<String>("text")
+                if (text == null || text.toByteArray(Charsets.UTF_8).size > MAX_TEXT_BYTES) {
                     result.error("size", "Backup exceeds the document limit", null)
                     return
                 }
-                val intent = Intent(if (text == null) Intent.ACTION_OPEN_DOCUMENT else Intent.ACTION_CREATE_DOCUMENT).apply {
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
-                    type = if (text == null) "*/*" else "application/json"
-                    if (text == null) {
-                        putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/json", "text/plain", "application/octet-stream"))
-                    } else {
-                        putExtra(Intent.EXTRA_TITLE, call.argument<String>("name") ?: "yohaku-backup.json")
-                    }
+                    type = "application/json"
+                    putExtra(Intent.EXTRA_TITLE, call.argument<String>("name") ?: "yohaku-backup.json")
                 }
-                pending = Pending(if (text == null) OpMode.IMPORT_TEXT else OpMode.EXPORT_TEXT, result, exportText = text)
+                pending = Pending(OpMode.EXPORT_TEXT, result, exportText = text)
                 try {
                     @Suppress("DEPRECATION")
                     activity.startActivityForResult(intent, REQUEST)
@@ -345,7 +320,7 @@ class LocalTools(private val activity: Activity) : MethodChannel.MethodCallHandl
             pending = null
             val cancelled: Any? = when (operation.mode) {
                 OpMode.EXPORT_TEXT, OpMode.EXPORT_FILE -> false
-                OpMode.IMPORT_TEXT, OpMode.IMPORT_FILE -> null
+                OpMode.IMPORT_FILE -> null
             }
             operation.result.success(cancelled)
             return true
@@ -367,22 +342,6 @@ class LocalTools(private val activity: Activity) : MethodChannel.MethodCallHandl
                             output.flush()
                         } ?: throw IllegalStateException("Document is not writable")
                         true
-                    }
-                    OpMode.IMPORT_TEXT -> {
-                        val bytes = ByteArrayOutputStream()
-                        activity.contentResolver.openInputStream(uri)?.use { input ->
-                            val buffer = ByteArray(8192)
-                            while (true) {
-                                val count = input.read(buffer)
-                                if (count < 0) break
-                                if (bytes.size() + count > MAX_TEXT_BYTES) throw IllegalArgumentException("Document is too large")
-                                bytes.write(buffer, 0, count)
-                            }
-                        } ?: throw IllegalStateException("Document is not readable")
-                        Charsets.UTF_8.newDecoder()
-                            .onMalformedInput(CodingErrorAction.REPORT)
-                            .onUnmappableCharacter(CodingErrorAction.REPORT)
-                            .decode(ByteBuffer.wrap(bytes.toByteArray())).toString()
                     }
                     OpMode.IMPORT_FILE -> {
                         val importDir = File(activity.cacheDir, "imported_backups").apply { mkdirs() }

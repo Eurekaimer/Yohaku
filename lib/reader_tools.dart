@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
@@ -17,11 +16,8 @@ import 'reader_preferences.dart';
 import 'font_settings_page.dart';
 import 'glass_choices.dart';
 import 'setting_menu.dart';
-import 'book_documents.dart';
-import 'local_books.dart' show isLocalBook;
 import 'reader_languages.dart';
 import 'bookmark_categories.dart';
-import 'feature_pages.dart' show confirmNovelAction;
 
 sealed class ReaderToolAction {
   const ReaderToolAction();
@@ -59,16 +55,8 @@ class ReaderOpenIllustrations extends ReaderToolAction {
   const ReaderOpenIllustrations();
 }
 
-class ReaderOpenHandoff extends ReaderToolAction {
-  const ReaderOpenHandoff();
-}
-
-class ReaderOpenListening extends ReaderToolAction {
-  const ReaderOpenListening();
-}
-
 /// The chapter drawer owns scrubbing and text navigation; settings only owns
-/// typography, behavior, bookmarks and audio.
+/// typography, behavior and bookmarks.
 class ReaderChapterProgress extends StatefulWidget {
   const ReaderChapterProgress({
     super.key,
@@ -131,31 +119,32 @@ class _ReaderChapterProgressState extends State<ReaderChapterProgress> {
             ),
             child: ValueListenableBuilder<double>(
               valueListenable: _preview,
-              builder: (context, value, _) => LiquidGlass(
-                key: const ValueKey('reader-progress-drag-hint'),
-                radius: 24,
-                blur: GlassAppearance.of(context).blur,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 10,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Flexible(
-                      child: AppText(
-                        '${widget.chapterLabel ?? '本章'} · ${(value * 100).round()}%',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                        ),
+              builder: (context, value, _) {
+                final theme = Theme.of(context);
+                return DecoratedBox(
+                  key: const ValueKey('reader-progress-drag-hint'),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surface,
+                    border: Border.all(color: theme.dividerColor, width: 0.75),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    child: AppText(
+                      '${widget.chapterLabel ?? '本章'} · ${(value * 100).round()}%',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                        color: theme.colorScheme.onSurface,
                       ),
                     ),
-                  ],
-                ),
-              ),
+                  ),
+                );
+              },
             ),
           ),
         ),
@@ -165,80 +154,71 @@ class _ReaderChapterProgressState extends State<ReaderChapterProgress> {
 
   @override
   Widget build(BuildContext context) => widget.compact
-      ? ControlMaterialScope.chrome(
-          child: OverlayPortal(
-            controller: _hint,
-            overlayChildBuilder: _progressHint,
-            child: CompositedTransformTarget(
-              link: _hintLink,
-              child: LiquidGlass(
-                radius: 24,
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: Row(
-                  children: [
-                    GlassIconButton(
-                      key: const ValueKey('reader-previous-chapter'),
-                      icon: CupertinoIcons.backward_end,
-                      label: '上一章',
-                      liveGlass: false,
-                      transparent: true,
-                      haptic: HapticCue.pageTurn,
-                      onPressed: widget.onPrevious,
-                    ),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: ReaderValueSlider(
-                        sliderKey: const ValueKey(
-                          'reader-chrome-progress-slider',
-                        ),
-                        label: '本章进度',
-                        inline: true,
-                        showLabels: false,
-                        value:
-                            widget.progressFraction ??
-                            widget.position?.fraction ??
-                            0,
-                        reconcileValue: widget.progressFraction != null,
-                        min: 0,
-                        max: 1,
-                        divisions: 500,
-                        hapticSteps: 100,
-                        format: (value) => '${(value * 100).round()}%',
-                        onPreview: (value) {
-                          _preview.value = value;
-                          widget.onPreview?.call(value);
-                        },
-                        onCommitted:
-                            widget.position == null &&
-                                widget.progressFraction == null
-                            ? null
-                            : widget.onCommitted ?? widget.onSeek,
-                        onInteractionChanged: (active) {
-                          if (active) {
-                            _preview.value =
-                                widget.progressFraction ??
-                                widget.position?.fraction ??
-                                0;
-                            _hint.show();
-                          } else {
-                            _hint.hide();
-                          }
-                          widget.onPreviewChanged?.call(active);
-                        },
+      ? OverlayPortal(
+          controller: _hint,
+          overlayChildBuilder: _progressHint,
+          child: CompositedTransformTarget(
+            link: _hintLink,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              child: Row(
+                children: [
+                  IconButton(
+                    key: const ValueKey('reader-previous-chapter'),
+                    icon: const Icon(Icons.chevron_left, size: 22),
+                    tooltip: '上一章',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: widget.onPrevious,
+                  ),
+                  Expanded(
+                    child: ReaderValueSlider(
+                      sliderKey: const ValueKey(
+                        'reader-chrome-progress-slider',
                       ),
+                      label: '本章进度',
+                      inline: true,
+                      showLabels: false,
+                      value:
+                          widget.progressFraction ??
+                          widget.position?.fraction ??
+                          0,
+                      reconcileValue: widget.progressFraction != null,
+                      min: 0,
+                      max: 1,
+                      divisions: 500,
+                      hapticSteps: null,
+                      format: (value) => '${(value * 100).round()}%',
+                      onPreview: (value) {
+                        _preview.value = value;
+                        widget.onPreview?.call(value);
+                      },
+                      onCommitted:
+                          widget.position == null &&
+                              widget.progressFraction == null
+                          ? null
+                          : widget.onCommitted ?? widget.onSeek,
+                      onInteractionChanged: (active) {
+                        if (active) {
+                          _preview.value =
+                              widget.progressFraction ??
+                              widget.position?.fraction ??
+                              0;
+                          _hint.show();
+                        } else {
+                          _hint.hide();
+                        }
+                        widget.onPreviewChanged?.call(active);
+                      },
                     ),
-                    const SizedBox(width: 4),
-                    GlassIconButton(
-                      key: const ValueKey('reader-next-chapter'),
-                      icon: CupertinoIcons.forward_end,
-                      label: '下一章',
-                      liveGlass: false,
-                      transparent: true,
-                      haptic: HapticCue.pageTurn,
-                      onPressed: widget.onNext,
-                    ),
-                  ],
-                ),
+                  ),
+                  IconButton(
+                    key: const ValueKey('reader-next-chapter'),
+                    icon: const Icon(Icons.chevron_right, size: 22),
+                    tooltip: '下一章',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: widget.onNext,
+                  ),
+                ],
               ),
             ),
           ),
@@ -317,7 +297,7 @@ class _ReaderChapterProgressState extends State<ReaderChapterProgress> {
 
 /// A bounded settings sheet. Typography drafts preview the article while
 /// preferences are committed once, when the gesture ends.
-enum ReaderToolsScope { all, appearance, listening, operations, bookmarks }
+enum ReaderToolsScope { appearance, operations, bookmarks }
 
 class ReaderTools extends StatefulWidget {
   const ReaderTools({
@@ -329,16 +309,12 @@ class ReaderTools extends StatefulWidget {
     required this.onFontSize,
     required this.onLineHeight,
     required this.onReset,
-    this.initialBookmarks = false,
     this.onFontPreview,
     this.onLineHeightPreview,
     this.onPreviewChanged,
     this.onPreferencesChanged,
     this.onIllustrations,
-    this.listeningBuilder,
-    this.initialTab,
-    this.scope = ReaderToolsScope.all,
-    this.canHandoff = false,
+    required this.scope,
     this.onStyleScopeChanged,
     this.onReaderTypefaceChanged,
     this.languages = const {},
@@ -353,11 +329,7 @@ class ReaderTools extends StatefulWidget {
   final ValueChanged<double> onLineHeight;
   final VoidCallback onReset;
   final VoidCallback? onIllustrations;
-  final bool initialBookmarks;
-  final WidgetBuilder? listeningBuilder;
-  final String? initialTab;
   final ReaderToolsScope scope;
-  final bool canHandoff;
   final ValueChanged<double>? onFontPreview, onLineHeightPreview;
   final ValueChanged<bool>? onPreviewChanged;
   final void Function(ReaderPreferences, bool persist)? onPreferencesChanged;
@@ -376,38 +348,13 @@ class _ReaderControlsChanges extends ChangeNotifier {
   void refresh() => notifyListeners();
 }
 
-class _ReaderToolsState extends State<ReaderTools>
-    with SingleTickerProviderStateMixin {
+class _ReaderToolsState extends State<ReaderTools> {
   final _controlsChanges = _ReaderControlsChanges();
-  final _bodyKey = GlobalKey();
-  late final AnimationController _expand;
-  Rect? _categoryOrigin;
 
   @override
   void initState() {
     super.initState();
-    _expand = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 320),
-      value: 1,
-    );
     widget.state.readerSettingsChanges.addListener(_settingsChanged);
-    if (widget.scope == ReaderToolsScope.listening) {
-      _category = 'listening';
-    } else if (widget.scope == ReaderToolsScope.operations) {
-      _category = 'turn';
-    } else if (widget.scope == ReaderToolsScope.bookmarks) {
-      _category = 'bookmarks';
-    } else if (widget.initialTab != null || widget.initialBookmarks) {
-      _category = switch (widget.initialTab) {
-        'listening' => 'listening',
-        'behavior' => 'turn',
-        'layout' => 'page',
-        'screen' => 'page',
-        final String category => category,
-        _ => 'bookmarks',
-      };
-    }
   }
 
   void _settingsChanged() {
@@ -430,7 +377,6 @@ class _ReaderToolsState extends State<ReaderTools>
   void dispose() {
     widget.state.readerSettingsChanges.removeListener(_settingsChanged);
     _controlsChanges.dispose();
-    _expand.dispose();
     super.dispose();
   }
 
@@ -454,257 +400,11 @@ class _ReaderToolsState extends State<ReaderTools>
   double get _lineHeight => widget.state.readerLineHeightFor(widget.novel.id);
   bool _changingScope = false;
   bool _changingLanguages = false;
-  bool _backgroundExpanded = false, _backgroundBusy = false;
-  Future<List<String>>? _backgrounds;
-  final _backgroundFiles = <String, Future<File?>>{};
-  String? _category;
   bool _adding = false;
   String? _storageError;
   Key? _activeAdjustment;
   String _marginEdge = '左右';
 
-  void _toggleBackgrounds() {
-    setState(() {
-      _backgroundExpanded = !_backgroundExpanded;
-      // Opening settings must not scan a directory for a collapsed section.
-      // Keep the result while collapsing so the existing reverse animation
-      // still contains its thumbnails.
-      if (_backgroundExpanded) _backgrounds ??= widget.state.backgrounds.list();
-    });
-  }
-
-  Future<void> _importBackground() async {
-    if (_backgroundBusy) return;
-    setState(() => _backgroundBusy = true);
-    final documents = BookDocuments();
-    try {
-      final selected = await documents.pickImage();
-      if (selected == null) return;
-      try {
-        final id = await widget.state.backgrounds.import(selected.path!);
-        if (!mounted) return;
-        _preferences(_readerPreferences.copyWith(backgroundImage: id));
-        setState(() {
-          _backgrounds = widget.state.backgrounds.list();
-        });
-      } finally {
-        await documents.releaseBooks([selected]);
-      }
-    } catch (e) {
-      if (mounted) {
-        showNovelFeedback(
-          context,
-          e is FormatException ? e.message : '背景导入未完成，请重试',
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _backgroundBusy = false);
-    }
-  }
-
-  Future<void> _removeBackground() async {
-    final id = _readerPreferences.backgroundImage;
-    if (id == null || _backgroundBusy) return;
-    if (!await confirmNovelAction(
-      context,
-      title: '删除这张阅读背景？',
-      message: '使用它的书籍恢复纯色背景，原始图片不受影响。',
-      confirmLabel: '删除背景',
-      reduceMotion: widget.state.reduceMotion,
-    )) {
-      return;
-    }
-    if (!mounted) return;
-    setState(() => _backgroundBusy = true);
-    try {
-      await widget.state.removeReaderBackground(id);
-      if (mounted) {
-        setState(() {
-          _backgrounds = widget.state.backgrounds.list();
-        });
-      }
-    } catch (_) {
-      if (mounted) showNovelFeedback(context, '背景删除未完成，请重试');
-    } finally {
-      if (mounted) setState(() => _backgroundBusy = false);
-    }
-  }
-
-  List<Widget> _backgroundOptions() => [
-    _adjustment(
-      GlassTextButton(
-        key: const ValueKey('reader-background-options'),
-        onPressed: _toggleBackgrounds,
-        child: Row(
-          children: [
-            const ArchiveIcon(CupertinoIcons.photo, size: 20),
-            const SizedBox(width: 12),
-            const Expanded(
-              child: AppText(
-                '阅读背景',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-              ),
-            ),
-            ArchiveIcon(
-              _backgroundExpanded
-                  ? CupertinoIcons.chevron_up
-                  : CupertinoIcons.chevron_down,
-              size: 14,
-            ),
-          ],
-        ),
-      ),
-    ),
-    AnimatedOptionSection(
-      expanded: _backgroundExpanded,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _adjustment(
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const SizedBox(height: 8),
-                FutureBuilder<List<String>>(
-                  future: _backgrounds,
-                  builder: (context, snapshot) => SizedBox(
-                    height: 76,
-                    child: AppScrollHaptics(
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: 1 + (snapshot.data?.length ?? 0),
-                        separatorBuilder: (_, _) => const SizedBox(width: 8),
-                        itemBuilder: (context, index) {
-                          final id = index == 0
-                              ? null
-                              : snapshot.data![index - 1];
-                          return SizedBox(
-                            width: 64,
-                            child: GlassTextButton(
-                              key: ValueKey(
-                                'reader-background-${id ?? 'plain'}',
-                              ),
-                              selected:
-                                  _readerPreferences.backgroundImage == id,
-                              onPressed: _backgroundBusy
-                                  ? null
-                                  : () => _preferences(
-                                      id == null
-                                          ? _readerPreferences.copyWith(
-                                              clearBackground: true,
-                                            )
-                                          : _readerPreferences.copyWith(
-                                              backgroundImage: id,
-                                            ),
-                                    ),
-                              child: id == null
-                                  ? const AppText(
-                                      '纯色',
-                                      style: TextStyle(fontSize: 12),
-                                    )
-                                  : FutureBuilder(
-                                      future: _backgroundFiles.putIfAbsent(
-                                        id,
-                                        () => widget.state.backgrounds.file(id),
-                                      ),
-                                      builder: (context, file) =>
-                                          file.data == null
-                                          ? const ArchiveIcon(
-                                              CupertinoIcons.photo,
-                                              size: 20,
-                                            )
-                                          : ClipRRect(
-                                              borderRadius:
-                                                  BorderRadius.circular(6),
-                                              child: Image.file(
-                                                file.data!,
-                                                width: 44,
-                                                height: 54,
-                                                fit: BoxFit.cover,
-                                                cacheWidth: 132,
-                                                errorBuilder: (_, _, _) =>
-                                                    const ArchiveIcon(
-                                                      CupertinoIcons.photo,
-                                                      size: 20,
-                                                    ),
-                                              ),
-                                            ),
-                                    ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                  ),
-                ),
-                Row(
-                  children: [
-                    Expanded(
-                      child: GlassTextButton(
-                        key: const ValueKey('reader-import-background'),
-                        onPressed: _backgroundBusy ? null : _importBackground,
-                        child: AppText(
-                          _backgroundBusy ? '正在处理图片' : '导入背景图片',
-                          style: const TextStyle(fontSize: 13),
-                        ),
-                      ),
-                    ),
-                    if (_readerPreferences.backgroundImage != null)
-                      GlassIconButton(
-                        icon: CupertinoIcons.trash,
-                        label: '删除当前背景',
-                        onPressed: _backgroundBusy ? null : _removeBackground,
-                      ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          AnimatedOptionSection(
-            expanded: _readerPreferences.backgroundImage != null,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _adjustment(
-                  ReaderChoicePicker<BoxFit>(
-                    name: 'reader-background-fit',
-                    label: '图片布局',
-                    value: _readerPreferences.backgroundFit,
-                    options: const {BoxFit.cover: '填满', BoxFit.contain: '完整'},
-                    onChanged: (fit) => _preferences(
-                      _readerPreferences.copyWith(backgroundFit: fit),
-                    ),
-                  ),
-                ),
-                _adjustment(
-                  ReaderValueSlider(
-                    sliderKey: const ValueKey('reader-background-opacity'),
-                    label: '背景浓度',
-                    value: _readerPreferences.backgroundOpacity,
-                    min: .05,
-                    max: 1,
-                    format: (v) => '${(v * 100).round()}%',
-                    onPreview: (v) => _preferences(
-                      _readerPreferences.copyWith(backgroundOpacity: v),
-                      persist: false,
-                    ),
-                    onCommitted: (v) => _preferences(
-                      _readerPreferences.copyWith(backgroundOpacity: v),
-                    ),
-                    onInteractionChanged: (v) => _preview(
-                      const ValueKey('reader-background-opacity'),
-                      v,
-                    ),
-                  ),
-                  const ValueKey('reader-background-opacity'),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    ),
-  ];
   double _marginValue(ReaderPreferences p) => switch (_marginEdge) {
     '左' => p.leftMargin,
     '右' => p.rightMargin,
@@ -894,34 +594,17 @@ class _ReaderToolsState extends State<ReaderTools>
     builder: (context, constraints) {
       final compact =
           !constraints.hasBoundedHeight || constraints.maxHeight < 260;
-      final detail = _category != null;
-      final nested =
-          detail &&
-          widget.scope != ReaderToolsScope.listening &&
-          widget.scope != ReaderToolsScope.operations &&
-          widget.scope != ReaderToolsScope.bookmarks;
-      final title = widget.scope == ReaderToolsScope.operations
-          ? '操作'
-          : detail
-          ? _categoryTitle(_category!)
-          : _rootTitle;
-      final body = AnimatedBuilder(
-        animation: _controlsChanges,
-        builder: (context, _) => KeyedSubtree(
-          key: ValueKey('reader-settings-content-${_category ?? 'grid'}'),
-          child: switch (_category) {
-            null => _categoryGrid(context, compact: compact),
-            'bookmarks' => _bookmarks(context),
-            'listening' =>
-              widget.listeningBuilder?.call(context) ?? const SizedBox.shrink(),
-            'screen' => _settingsItems(
-              _behaviorItems(context, 'screen'),
-              compact: compact,
-            ),
-            _ => _layout(context, compact: compact, category: _category!),
-          },
-        ),
-      );
+      final title = switch (widget.scope) {
+        ReaderToolsScope.appearance => '外观',
+        ReaderToolsScope.operations => '操作',
+        ReaderToolsScope.bookmarks => '书签',
+      };
+      final body = widget.scope == ReaderToolsScope.bookmarks
+          ? _bookmarks(context)
+          : AnimatedBuilder(
+              animation: _controlsChanges,
+              builder: (context, _) => _layout(context, compact: compact),
+            );
       final contents = Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -931,17 +614,7 @@ class _ReaderToolsState extends State<ReaderTools>
               padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
               child: Row(
                 children: [
-                  if (nested)
-                    GlassIconButton(
-                      key: const ValueKey('reader-settings-back'),
-                      icon: CupertinoIcons.chevron_back,
-                      label: widget.scope == ReaderToolsScope.appearance
-                          ? '返回外观分类'
-                          : '返回阅读设置分类',
-                      onPressed: _returnCategories,
-                    )
-                  else
-                    const SizedBox(width: 10),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: AppText(
                       title,
@@ -951,7 +624,7 @@ class _ReaderToolsState extends State<ReaderTools>
                       ),
                     ),
                   ),
-                  if (_category == 'bookmarks')
+                  if (widget.scope == ReaderToolsScope.bookmarks)
                     GlassIconButton(
                       key: const ValueKey('reader-add-bookmark'),
                       icon: CupertinoIcons.add,
@@ -972,230 +645,20 @@ class _ReaderToolsState extends State<ReaderTools>
               ),
             ),
           ),
-          if (compact)
-            SizedBox(key: _bodyKey, child: _animatedBody(body))
-          else
-            Flexible(
-              child: SizedBox(key: _bodyKey, child: _animatedBody(body)),
-            ),
+          if (compact) body else Flexible(child: body),
         ],
       );
-      final panel = compact
+      return compact
           ? SingleChildScrollView(
               key: const ValueKey('reader-settings-scroll'),
               primary: false,
               child: contents,
             )
           : contents;
-      return PopScope<ReaderToolAction>(
-        canPop: !nested,
-        onPopInvokedWithResult: (didPop, result) {
-          if (!didPop && nested) {
-            _returnCategories();
-          }
-        },
-        child:
-            widget.state.reduceMotion || MediaQuery.disableAnimationsOf(context)
-            ? panel
-            : AnimatedSize(
-                duration: const Duration(milliseconds: 320),
-                // The sheet itself stays bottom-anchored. Keep its header at
-                // the visible top while the body grows; bottom alignment would
-                // paint the header above AnimatedSize's clip during expansion.
-                alignment: Alignment.topCenter,
-                curve: Curves.easeOutCubic,
-                child: panel,
-              ),
-      );
     },
   );
 
-  static const _categories = <(String, String, IconData)>[
-    ('font', '字体', CupertinoIcons.textformat),
-    ('paragraph', '段落', CupertinoIcons.text_alignleft),
-    ('page', '屏幕', CupertinoIcons.rectangle),
-    ('theme', '主题', CupertinoIcons.paintbrush),
-    ('turn', '翻页', CupertinoIcons.arrow_left_right),
-    ('listening', '听书', CupertinoIcons.headphones),
-    ('bookmarks', '书签', CupertinoIcons.bookmark),
-  ];
-
-  String get _rootTitle =>
-      widget.scope == ReaderToolsScope.appearance ? '外观' : '阅读设置';
-
-  List<(String, String, IconData)> get _visibleCategories =>
-      widget.scope == ReaderToolsScope.appearance
-      ? _categories
-            .where(
-              (item) => const {
-                'font',
-                'paragraph',
-                'page',
-                'theme',
-              }.contains(item.$1),
-            )
-            .toList()
-      : _categories;
-
-  String _categoryTitle(String id) =>
-      _categories.where((item) => item.$1 == id).firstOrNull?.$2 ?? '阅读设置';
-
-  void _returnCategories() {
-    _expand.stop();
-    setState(() {
-      _category = null;
-      _activeAdjustment = null;
-    });
-    widget.onPreviewChanged?.call(false);
-  }
-
-  void _openCategory(String id, BuildContext tileContext) {
-    final tile = tileContext.findRenderObject();
-    _categoryOrigin = tile is RenderBox
-        ? tile.localToGlobal(Offset.zero) & tile.size
-        : null;
-    setState(() => _category = id);
-    if (widget.state.reduceMotion || MediaQuery.disableAnimationsOf(context)) {
-      _expand.value = 1;
-    } else {
-      _expand.forward(from: 0);
-    }
-  }
-
-  Widget _categoryGrid(BuildContext context, {required bool compact}) {
-    final p = _readerPreferences;
-    final categories = _visibleCategories;
-    final summaries = <String, String>{
-      'font': '${_fontSize.round()} pt · ${p.textWeight.label}',
-      'paragraph': '${_lineHeight.toStringAsFixed(2)} 倍行距',
-      'page': '页边距 · 状态栏 · 阅读信息',
-      'theme': p.paper.label,
-      'turn': p.mode.label,
-      'screen': p.hideSystemStatus ? '隐藏状态栏' : '显示状态栏',
-      'listening': widget.listeningBuilder == null ? '当前不可用' : '语音 · 播放设置',
-      'bookmarks': '${widget.state.bookmarksFor(widget.novel.id).length} 个已保存',
-    };
-    return _settingsItems(
-      [
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final textScale = MediaQuery.textScalerOf(context).scale(16) / 16;
-            // The real sheet has safe-area/margin insets beyond the viewport.
-            // Keep a two-character heading on one line instead of shrinking it.
-            final minimumCardWidth =
-                MediaQuery.textScalerOf(context).scale(16) * 2 + 56;
-            var columns = constraints.maxWidth >= 620 ? 4 : 2;
-            while (columns > 1 &&
-                (constraints.maxWidth - (columns - 1) * 10) / columns <
-                    minimumCardWidth) {
-              columns = columns == 4 ? 2 : 1;
-            }
-            return GridView.builder(
-              key: const ValueKey('reader-settings-category-grid'),
-              // The sheet/list already owns its insets. Inheriting the reader's
-              // system padding here leaves a second status-bar-sized gap.
-              padding: EdgeInsets.zero,
-              primary: false,
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: categories.length,
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: columns,
-                crossAxisSpacing: 10,
-                mainAxisSpacing: 10,
-                mainAxisExtent: 104 + math.max(0, textScale - 1) * 64,
-              ),
-              itemBuilder: (context, index) {
-                final item = categories[index];
-                final enabled =
-                    item.$1 != 'listening' || widget.listeningBuilder != null;
-                return Builder(
-                  builder: (tileContext) => JellyTapSurface(
-                    key: ValueKey('reader-settings-category-${item.$1}'),
-                    onTap: enabled
-                        ? () => _openCategory(item.$1, tileContext)
-                        : null,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: Theme.of(context)
-                            .colorScheme
-                            .surfaceContainerHighest
-                            .withValues(alpha: enabled ? .42 : .22),
-                        borderRadius: BorderRadius.circular(18),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                ArchiveIcon(item.$3, size: 20),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: AppText(
-                                    item.$2,
-                                    style: const TextStyle(
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const Spacer(),
-                            AppText(
-                              summaries[item.$1]!,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: Theme.of(
-                                  context,
-                                ).colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                );
-              },
-            );
-          },
-        ),
-      ],
-      compact: compact,
-      shrinkWrap: true,
-    );
-  }
-
-  Widget _animatedBody(Widget child) {
-    if (_category == null ||
-        widget.state.reduceMotion ||
-        MediaQuery.disableAnimationsOf(context)) {
-      return child;
-    }
-    return AnimatedBuilder(
-      animation: _expand,
-      child: child,
-      builder: (context, child) {
-        final progress = Curves.easeOutCubic.transform(_expand.value);
-        return ClipPath(
-          key: const ValueKey('reader-settings-category-reveal'),
-          clipper: _CategoryRevealClipper(_categoryOrigin, _bodyKey, progress),
-          child: Opacity(opacity: .35 + progress * .65, child: child),
-        );
-      },
-    );
-  }
-
-  Widget _settingsItems(
-    List<Widget> children, {
-    required bool compact,
-    bool shrinkWrap = false,
-  }) {
+  Widget _settingsItems(List<Widget> children, {required bool compact}) {
     const padding = EdgeInsets.fromLTRB(24, 4, 24, 24);
     if (compact) {
       return Padding(
@@ -1212,7 +675,6 @@ class _ReaderToolsState extends State<ReaderTools>
     return ListView(
       key: const ValueKey('reader-settings-scroll'),
       primary: false,
-      shrinkWrap: shrinkWrap,
       padding: padding,
       children: children,
     );
@@ -1221,9 +683,8 @@ class _ReaderToolsState extends State<ReaderTools>
   Widget _layout(
     BuildContext context, {
     required bool compact,
-    required String category,
   }) => _settingsItems([
-    if (category == 'page')
+    if (widget.scope == ReaderToolsScope.appearance) ...[
       _adjustment(
         GlassChoiceGroup<String>(
           enabled: !_changingScope,
@@ -1239,102 +700,82 @@ class _ReaderToolsState extends State<ReaderTools>
           onChanged: (value) => _changeStyleScope(value == 'book'),
         ),
       ),
-    if (category == 'turn' || category == 'theme')
-      _adjustment(
-        Column(
+      ReaderChoicePicker<ReaderPaper>(
+        name: 'reader-paper',
+        label: '阅读配色',
+        value: _readerPreferences.paper,
+        options: {for (final paper in ReaderPaper.values) paper: paper.label},
+        onChanged: (paper) =>
+            _preferences(_readerPreferences.copyWith(paper: paper)),
+      ),
+    ] else ...[
+      ReaderChoicePicker<ReaderMode>(
+        name: 'reader-mode',
+        label: '阅读方式',
+        value: _readerPreferences.mode,
+        options: {for (final mode in ReaderMode.values) mode: mode.label},
+        onChanged: (mode) =>
+            _preferences(_readerPreferences.copyWith(mode: mode)),
+      ),
+      AnimatedOptionSection(
+        expanded: _readerPreferences.mode == ReaderMode.vertical,
+        child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (category == 'turn')
-              ReaderChoicePicker<ReaderMode>(
-                name: 'reader-mode',
-                label: '阅读方式',
-                value: _readerPreferences.mode,
-                options: {
-                  for (final mode in ReaderMode.values) mode: mode.label,
-                },
-                onChanged: (mode) =>
-                    _preferences(_readerPreferences.copyWith(mode: mode)),
-              ),
-            if (category == 'turn')
-              AnimatedOptionSection(
-                expanded: _readerPreferences.mode == ReaderMode.vertical,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const AppText(
-                      '文字由上往下，列由右往左；向右滑动翻到下一页。',
-                      style: TextStyle(fontSize: 12, height: 1.6),
-                    ),
-                    ReaderChoicePicker<ReaderVerticalLatinOrientation>(
-                      name: 'reader-vertical-latin-orientation',
-                      label: '英数方向',
-                      value: _readerPreferences.verticalLatinOrientation,
-                      options: {
-                        for (final direction
-                            in ReaderVerticalLatinOrientation.values)
-                          direction: direction.label,
-                      },
-                      onChanged: (direction) => _preferences(
-                        _readerPreferences.copyWith(
-                          verticalLatinOrientation: direction,
-                        ),
-                      ),
-                    ),
-                  ],
+            const AppText(
+              '文字由上往下，列由右往左；向右滑动翻到下一页。',
+              style: TextStyle(fontSize: 12, height: 1.6),
+            ),
+            ReaderChoicePicker<ReaderVerticalLatinOrientation>(
+              name: 'reader-vertical-latin-orientation',
+              label: '英数方向',
+              value: _readerPreferences.verticalLatinOrientation,
+              options: {
+                for (final direction in ReaderVerticalLatinOrientation.values)
+                  direction: direction.label,
+              },
+              onChanged: (direction) => _preferences(
+                _readerPreferences.copyWith(
+                  verticalLatinOrientation: direction,
                 ),
               ),
-            if (category == 'turn')
-              AnimatedOptionSection(
-                expanded: _readerPreferences.mode.paginated,
-                child: ReaderChoicePicker<ReaderPageEffect>(
-                  name: 'reader-page-effect',
-                  label: '翻页效果',
-                  value: _readerPreferences.pageEffect,
-                  options: {
-                    for (final effect in ReaderPageEffect.values)
-                      effect: effect.label,
-                  },
-                  onChanged: (effect) => _preferences(
-                    _readerPreferences.copyWith(pageEffect: effect),
-                  ),
-                ),
-              ),
-            if (category == 'turn')
-              AnimatedOptionSection(
-                expanded:
-                    _readerPreferences.mode.paginated &&
-                    _readerPreferences.pageEffect != ReaderPageEffect.none,
-                child: ReaderChoicePicker<ReaderPageSpeed>(
-                  name: 'reader-page-speed',
-                  label: '翻页速度',
-                  value: _readerPreferences.pageSpeed,
-                  options: {
-                    for (final speed in ReaderPageSpeed.values)
-                      speed: speed.label,
-                  },
-                  onChanged: (speed) => _preferences(
-                    _readerPreferences.copyWith(pageSpeed: speed),
-                  ),
-                ),
-              ),
-            if (category == 'theme')
-              ReaderChoicePicker<ReaderPaper>(
-                name: 'reader-paper',
-                label: '阅读配色',
-                value: _readerPreferences.paper,
-                options: {
-                  for (final paper in ReaderPaper.values) paper: paper.label,
-                },
-                onChanged: (paper) =>
-                    _preferences(_readerPreferences.copyWith(paper: paper)),
-              ),
+            ),
           ],
         ),
       ),
-    if (category == 'font' && widget.languages.length > 1)
-      _adjustment(_languageOptions()),
-    if (category == 'theme') ..._backgroundOptions(),
-    if (category == 'font')
+      AnimatedOptionSection(
+        expanded: _readerPreferences.mode.paginated,
+        child: ReaderChoicePicker<ReaderPageEffect>(
+          name: 'reader-page-effect',
+          label: '翻页效果',
+          value: _readerPreferences.pageEffect,
+          options: {
+            ReaderPageEffect.none: ReaderPageEffect.none.label,
+            ReaderPageEffect.slide: ReaderPageEffect.slide.label,
+          },
+          onChanged: (effect) =>
+              _preferences(_readerPreferences.copyWith(pageEffect: effect)),
+        ),
+      ),
+      AnimatedOptionSection(
+        expanded:
+            _readerPreferences.mode.paginated &&
+            _readerPreferences.pageEffect != ReaderPageEffect.none,
+        child: ReaderChoicePicker<ReaderPageSpeed>(
+          name: 'reader-page-speed',
+          label: '翻页速度',
+          value: _readerPreferences.pageSpeed,
+          options: {
+            for (final speed in ReaderPageSpeed.values) speed: speed.label,
+          },
+          onChanged: (speed) =>
+              _preferences(_readerPreferences.copyWith(pageSpeed: speed)),
+        ),
+      ),
+      ..._behaviorItems(context),
+    ],
+    if (widget.scope == ReaderToolsScope.appearance) ...[
+      if (widget.languages.length > 1) _adjustment(_languageOptions()),
       _adjustment(
         GlassTextButton(
           key: const ValueKey('reader-font-choice'),
@@ -1364,7 +805,6 @@ class _ReaderToolsState extends State<ReaderTools>
           ),
         ),
       ),
-    if (category == 'theme')
       AnimatedOptionSection(
         expanded: _readerPreferences.darkPaper(
           Theme.of(context).brightness == Brightness.dark,
@@ -1390,14 +830,12 @@ class _ReaderToolsState extends State<ReaderTools>
           const ValueKey('reader-night-text-brightness'),
         ),
       ),
-    if (category == 'font')
       _adjustment(
         LanguageSettingMenu(
           key: const ValueKey('reader-language'),
           state: widget.state,
         ),
       ),
-    if (category == 'font')
       _adjustment(
         ReaderValueSlider(
           sliderKey: const ValueKey('reader-font-slider'),
@@ -1414,7 +852,6 @@ class _ReaderToolsState extends State<ReaderTools>
         ),
         const ValueKey('reader-font-slider'),
       ),
-    if (category == 'paragraph')
       _adjustment(
         ReaderValueSlider(
           sliderKey: const ValueKey('reader-line-height-slider'),
@@ -1430,7 +867,6 @@ class _ReaderToolsState extends State<ReaderTools>
         ),
         const ValueKey('reader-line-height-slider'),
       ),
-    if (category == 'page')
       _adjustment(
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1469,7 +905,6 @@ class _ReaderToolsState extends State<ReaderTools>
         ),
         const ValueKey('reader-margin-slider'),
       ),
-    if (category == 'paragraph')
       _adjustment(
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1526,7 +961,6 @@ class _ReaderToolsState extends State<ReaderTools>
         ),
         const ValueKey('reader-paragraph-gap-slider'),
       ),
-    if (category == 'font')
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1565,7 +999,6 @@ class _ReaderToolsState extends State<ReaderTools>
           ),
         ],
       ),
-    if (category == 'paragraph')
       _adjustment(
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1586,9 +1019,7 @@ class _ReaderToolsState extends State<ReaderTools>
           ],
         ),
       ),
-    if (category == 'turn') ..._behaviorItems(context, 'turn'),
-    if (category == 'page') ..._behaviorItems(context, 'screen'),
-    if (category != 'turn')
+      ..._behaviorItems(context),
       _adjustment(
         Align(
           alignment: Alignment.centerRight,
@@ -1598,6 +1029,7 @@ class _ReaderToolsState extends State<ReaderTools>
           ),
         ),
       ),
+    ],
   ], compact: compact);
 
   Widget _bookmarks(BuildContext context) => AnimatedBuilder(
@@ -1780,36 +1212,11 @@ class _ReaderToolsState extends State<ReaderTools>
     ],
   );
 
-  List<Widget> _behaviorItems(BuildContext context, String category) {
+  List<Widget> _behaviorItems(BuildContext context) {
+    final screen = widget.scope == ReaderToolsScope.appearance;
     final prefs = _readerPreferences;
     return [
-      if (category == 'turn' &&
-          isLocalBook(widget.novel.id) &&
-          widget.listeningBuilder != null)
-        GlassTextButton(
-          key: const ValueKey('reader-local-listening'),
-          onPressed: () => Navigator.pop(context, const ReaderOpenListening()),
-          child: const Row(
-            children: [
-              ArchiveIcon(CupertinoIcons.headphones, size: 20),
-              SizedBox(width: 12),
-              AppText('听书'),
-            ],
-          ),
-        ),
-      if (category == 'turn' && widget.canHandoff)
-        GlassTextButton(
-          key: const ValueKey('reader-handoff-entry'),
-          onPressed: () => Navigator.pop(context, const ReaderOpenHandoff()),
-          child: const Row(
-            children: [
-              ArchiveIcon(CupertinoIcons.device_laptop, size: 20),
-              SizedBox(width: 12),
-              Expanded(child: AppText('在其他设备续读')),
-            ],
-          ),
-        ),
-      if (category == 'screen')
+      if (screen)
         _adjustment(
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1856,7 +1263,7 @@ class _ReaderToolsState extends State<ReaderTools>
             ],
           ),
         ),
-      if (category == 'screen')
+      if (screen)
         AnimatedOptionSection(
           expanded: prefs.hideSystemStatus,
           child: Column(
@@ -1931,7 +1338,7 @@ class _ReaderToolsState extends State<ReaderTools>
             ],
           ),
         ),
-      if (category == 'screen')
+      if (screen)
         AnimatedOptionSection(
           expanded: prefs.showReaderStatus,
           child: _adjustment(
@@ -1956,7 +1363,7 @@ class _ReaderToolsState extends State<ReaderTools>
           ),
         ),
       ...[
-        if (category == 'screen') ...[
+        if (screen) ...[
           if (LocalPlatform.readerAppearance)
             AnimatedBuilder(
               animation: widget.state.readerBehaviorChanges,
@@ -1986,7 +1393,7 @@ class _ReaderToolsState extends State<ReaderTools>
           ),
           const Divider(height: 24),
         ],
-        if (category == 'turn') ...[
+        if (!screen) ...[
           Row(
             children: [
               const Expanded(child: AppText('章节入场动画')),
@@ -2101,7 +1508,7 @@ class _ReaderToolsState extends State<ReaderTools>
           ),
           const Divider(height: 24),
         ],
-        if (category == 'screen') ...[
+        if (screen) ...[
           if (LocalPlatform.readerAppearance)
             _switch(
               context,
@@ -2120,7 +1527,7 @@ class _ReaderToolsState extends State<ReaderTools>
             ),
         ],
       ].map((child) => _adjustment(child)),
-      if (category == 'screen' && LocalPlatform.readerAppearance)
+      if (screen && LocalPlatform.readerAppearance)
         AnimatedOptionSection(
           expanded: prefs.brightness != null,
           child: _adjustment(
@@ -2145,38 +1552,6 @@ class _ReaderToolsState extends State<ReaderTools>
         ),
     ];
   }
-}
-
-/// Reveals the detail surface outward from the selected card, without laying
-/// out the controls at intermediate sizes or adding another backdrop filter.
-class _CategoryRevealClipper extends CustomClipper<Path> {
-  const _CategoryRevealClipper(
-    this.origin,
-    this.coordinateSpace,
-    this.progress,
-  );
-  final Rect? origin;
-  final GlobalKey coordinateSpace;
-  final double progress;
-
-  @override
-  Path getClip(Size size) {
-    final bounds = Offset.zero & size;
-    final body = coordinateSpace.currentContext?.findRenderObject();
-    // Resolve during paint, after the sheet has its new height. This keeps the
-    // very first frame at the tapped card even while the surface grows upward.
-    final start = origin != null && body is RenderBox && body.hasSize
-        ? body.globalToLocal(origin!.topLeft) & origin!.size
-        : bounds;
-    final rect = Rect.lerp(start, bounds, progress)!;
-    return Path()..addRRect(
-      RRect.fromRectAndRadius(rect, Radius.circular(18 * (1 - progress))),
-    );
-  }
-
-  @override
-  bool shouldReclip(_CategoryRevealClipper old) =>
-      origin != old.origin || progress != old.progress;
 }
 
 class ReaderChoicePicker<T extends Enum> extends StatelessWidget {

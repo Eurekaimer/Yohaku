@@ -48,6 +48,19 @@ internal class BookTextLinks(private val context: Context) {
     private fun source(reference: String): Uri = records().optJSONObject(reference)?.getString("uri")?.let(Uri::parse)
         ?: error("原文件授权已失效，请重新定位原文件")
 
+    fun storageLocation(reference: String): Map<String, Any?> {
+        val uri = source(reference)
+        val path = if (uri.scheme == "file") uri.path else uri.toString()
+        val size = try {
+            context.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length }
+        } catch (_: java.io.IOException) {
+            null
+        } catch (_: SecurityException) {
+            null
+        }
+        return mapOf("path" to path, "readable" to (size != null), "size" to size?.takeIf { it >= 0 })
+    }
+
     /** A live, read-only descriptor lease, not a second file or saved path.
      * Dart and native parsers share this process; the URI grant remains private.
      * Only text-index leases include a logical start offset for bounded positional reads.

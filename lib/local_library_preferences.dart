@@ -134,19 +134,6 @@ class LocalLibraryPreferences extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
-  bool get linkLocalBooks =>
-      preferences.getBool('linkLocalBooks.v1') ??
-      preferences.getBool('linkLocalTxt.v1') ??
-      false;
-  bool get linkLocalText => linkLocalBooks;
-  Future<void> setLinkLocalText(bool value) => setLinkLocalBooks(value);
-  Future<void> setLinkLocalBooks(bool value) async {
-    if (!await preferences.setBool('linkLocalBooks.v1', value)) {
-      throw const FormatException('保存方式设置未保存，请重试');
-    }
-    if (!_disposed) notifyListeners();
-  }
-
   LocalImportOptions get importOptions => LocalImportOptions.decode(
     preferences.getString(LocalImportOptions.preferenceKey),
   );
