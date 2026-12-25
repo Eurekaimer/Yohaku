@@ -2,6 +2,11 @@
 
 All notable changes to **Yohaku** are documented in this file.
 
+## 1.3.1
+
+- Long-press a book in this month's finished list or a monthly or yearly card to delete its history across all months, even after removing the book from Library. Books still in Library can also be opened or edited there.
+- Clearing history resets reading progress and updates totals, rankings and the heatmap without deleting the book file, bookmarks or annotations.
+
 ## 1.3.0
 
 - Switch Library between detailed rows, a cover grid and a compact text-only list. Yohaku remembers your choice.
