@@ -2,6 +2,11 @@
 
 All notable changes to **Yohaku** are documented in this file.
 
+## 1.3.0
+
+- Switch Library between detailed rows, a cover grid and a compact text-only list. Yohaku remembers your choice.
+- See this month's finished books above the annual heatmap. Choose finished and in-progress covers, group annual cards by month, and adjust or hide the ranking by reading time.
+
 ## 1.2.0
 
 - Settings → About now shows the installed Android version and build automatically from `pubspec.yaml`. Backup metadata uses the same release version.

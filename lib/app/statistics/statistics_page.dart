@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../engine/catalog.dart';
+import '../library/cover_grid.dart';
+import 'reading_books.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
@@ -21,6 +23,7 @@ class YohakuStatisticsPage extends StatefulWidget {
     required this.sessionStore,
     required this.books,
     required this.bookProgressOf,
+    this.bookLastReadAt,
     this.profileStore,
     this.legacyTotalSeconds = 0,
     this.now,
@@ -31,6 +34,7 @@ class YohakuStatisticsPage extends StatefulWidget {
   final List<Novel> books;
   final int legacyTotalSeconds;
   final double Function(int bookId) bookProgressOf;
+  final int Function(int bookId)? bookLastReadAt;
   final DateTime? now;
 
   @override
@@ -101,50 +105,6 @@ class _YohakuStatisticsPageState extends State<YohakuStatisticsPage> {
       _selectedYear = year;
       _selectedDate = nextDate;
     });
-  }
-
-  ({int reading, int completed}) _countBookStatuses() {
-    var reading = 0;
-    var completed = 0;
-    final countedBookIds = <String>{};
-
-    for (final book in widget.books) {
-      final idStr = book.id.toString();
-      countedBookIds.add(idStr);
-      final meta = widget.sessionStore.metaFor(idStr);
-      final progress = widget.bookProgressOf(book.id).clamp(0.0, 1.0);
-      final status = meta.statusOverride;
-
-      if (status == BookReadingStatus.completed ||
-          (status == null && progress >= 0.99)) {
-        completed++;
-      } else if (status == BookReadingStatus.reading ||
-          (status == null &&
-              (progress > 0 ||
-                  widget.sessionStore.totalSecondsForBook(idStr) > 0))) {
-        reading++;
-      }
-    }
-
-    // Include books that only exist in ReadingSessionStore metadata/sessions.
-    for (final entry in widget.sessionStore.bookMetas.entries) {
-      if (countedBookIds.contains(entry.key)) continue;
-      final status = entry.value.statusOverride;
-      if (status == BookReadingStatus.completed) {
-        completed++;
-        countedBookIds.add(entry.key);
-      } else if (status == BookReadingStatus.reading) {
-        reading++;
-        countedBookIds.add(entry.key);
-      }
-    }
-    for (final bookId in widget.sessionStore.readBookIds) {
-      if (!countedBookIds.contains(bookId)) {
-        reading++;
-      }
-    }
-
-    return (reading: reading, completed: completed);
   }
 
   String _resolveBookTitle(String bookId) {
@@ -238,7 +198,23 @@ class _YohakuStatisticsPageState extends State<YohakuStatisticsPage> {
     final readingDays = store.readingDaysCount;
     final curStreak = store.currentStreak(now: refNow);
     final maxStreak = store.longestStreak();
-    final bookCounts = _countBookStatuses();
+    final books = readingBooks(
+      books: widget.books,
+      store: store,
+      progressOf: widget.bookProgressOf,
+      lastReadAt: widget.bookLastReadAt,
+    );
+    final readingCount = books.values
+        .where((b) => b.status == BookReadingStatus.reading)
+        .length;
+    final completedCount = books.values
+        .where((b) => b.status == BookReadingStatus.completed)
+        .length;
+    final completed = booksForPeriod(
+      books,
+      formatCivilDate(refNow).substring(0, 8),
+      includeReading: false,
+    ).completed;
     final unattributedLegacy = store.legacyUnattributedSeconds(
       widget.legacyTotalSeconds,
     );
@@ -299,6 +275,9 @@ class _YohakuStatisticsPageState extends State<YohakuStatisticsPage> {
                       sessionStore: widget.sessionStore,
                       profileStore: _effectiveProfileStore,
                       books: widget.books,
+                      bookProgressOf: widget.bookProgressOf,
+                      bookLastReadAt: widget.bookLastReadAt,
+                      now: widget.now,
                       initialYear: _selectedYear,
                       initialMonth: parsedMonth ?? _referenceNow.month,
                     );
@@ -434,7 +413,7 @@ class _YohakuStatisticsPageState extends State<YohakuStatisticsPage> {
                 Expanded(
                   child: _MetricCell(
                     label: '在读 / 读完',
-                    value: '${bookCounts.reading} / ${bookCounts.completed}',
+                    value: '$readingCount / $completedCount',
                     colors: colors,
                   ),
                 ),
@@ -483,6 +462,40 @@ class _YohakuStatisticsPageState extends State<YohakuStatisticsPage> {
               thickness: YohakuSpacing.hairline,
               color: colors.divider,
             ),
+            const SizedBox(height: YohakuSpacing.lg),
+
+            Row(
+              children: [
+                Text(
+                  '本月读完',
+                  style: YohakuTypography.caption(colors.secondaryText),
+                ),
+                const Spacer(),
+                Text(
+                  '${completed.length} 本',
+                  style: YohakuTypography.monoSmall(colors.accent),
+                ),
+              ],
+            ),
+            if (completed.isNotEmpty) ...[
+              const SizedBox(height: YohakuSpacing.md),
+              YohakuCoverGrid(
+                itemCount: completed.length,
+                itemBuilder: (context, index) {
+                  final book = completed[index];
+                  return YohakuCoverTile(
+                    title: book.title,
+                    coverUrl: book.coverUrl,
+                    colors: colors,
+                    caption: book.completedDate!
+                        .substring(5)
+                        .replaceAll('-', '.'),
+                  );
+                },
+              ),
+            ],
+            const SizedBox(height: YohakuSpacing.xl),
+            Divider(height: YohakuSpacing.hairline, color: colors.divider),
             const SizedBox(height: YohakuSpacing.lg),
 
             // Heatmap header with year switcher (`< 2026 >`).

@@ -139,8 +139,12 @@ class YohakuBookCover extends StatefulWidget {
     required this.title,
     required this.width,
     required this.height,
+    this.colors,
+    this.pendingCovers,
   });
 
+  final YohakuColors? colors;
+  final Set<Future<void>>? pendingCovers;
   final String? coverUrl;
   final String title;
   final double width;
@@ -153,6 +157,18 @@ class YohakuBookCover extends StatefulWidget {
 class _YohakuBookCoverState extends State<YohakuBookCover> {
   Uint8List? _bytes;
   String? _loadedUrl;
+  Completer<void>? _pending;
+
+  void _settled() {
+    _pending?.complete();
+    _pending = null;
+  }
+
+  @override
+  void dispose() {
+    _settled();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -163,17 +179,26 @@ class _YohakuBookCoverState extends State<YohakuBookCover> {
   @override
   void didUpdateWidget(covariant YohakuBookCover oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.coverUrl != widget.coverUrl) {
+    if (oldWidget.coverUrl != widget.coverUrl ||
+        oldWidget.pendingCovers != widget.pendingCovers) {
       _syncCover();
     }
   }
 
   void _syncCover() {
+    _settled();
     final url = widget.coverUrl;
     _loadedUrl = url;
     if (url == null || url.isEmpty) {
       _bytes = null;
       return;
+    }
+    // An export must wait for the first decoded frame, not just the file read.
+    final pending = widget.pendingCovers;
+    if (pending != null) {
+      final load = _pending = Completer<void>();
+      pending.add(load.future);
+      load.future.then((_) => pending.remove(load.future));
     }
     final cached = LocalBookMedia.peek(url);
     if (cached != null) {
@@ -188,6 +213,7 @@ class _YohakuBookCoverState extends State<YohakuBookCover> {
         })
         .catchError((Object _) {
           if (!mounted || _loadedUrl != url) return;
+          _settled();
           if (_bytes != null) setState(() => _bytes = null);
         });
   }
@@ -201,8 +227,10 @@ class _YohakuBookCoverState extends State<YohakuBookCover> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = YohakuColors.of(context);
-    final dpr = MediaQuery.devicePixelRatioOf(context);
+    final colors = widget.colors ?? YohakuColors.of(context);
+    final dpr = widget.pendingCovers == null
+        ? MediaQuery.devicePixelRatioOf(context)
+        : 3.0;
     final cacheWidth = (widget.width * dpr).round().clamp(96, 360);
     final placeholderBg =
         Color.lerp(colors.surface, colors.divider, 0.28) ?? colors.surface;
@@ -227,8 +255,16 @@ class _YohakuBookCoverState extends State<YohakuBookCover> {
               fit: BoxFit.cover,
               cacheWidth: cacheWidth,
               filterQuality: FilterQuality.medium,
-              gaplessPlayback: true,
-              errorBuilder: (_, _, _) => _buildPlaceholder(colors),
+              frameBuilder: widget.pendingCovers == null
+                  ? null
+                  : (_, child, frame, _) {
+                      if (frame != null) _settled();
+                      return child;
+                    },
+              errorBuilder: (_, _, _) {
+                _settled();
+                return _buildPlaceholder(colors);
+              },
             )
           : _buildPlaceholder(colors),
     );

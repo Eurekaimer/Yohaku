@@ -6,6 +6,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import '../../engine/catalog.dart';
+import '../library/cover_grid.dart';
+import 'reading_books.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
@@ -25,6 +27,8 @@ Future<void> showYohakuReadingCardExportSheet({
   required UserProfileStore profileStore,
   required List<Novel> books,
   required int initialYear,
+  double Function(int)? bookProgressOf,
+  int Function(int)? bookLastReadAt,
   int? initialMonth,
   DateTime? now,
 }) {
@@ -36,6 +40,8 @@ Future<void> showYohakuReadingCardExportSheet({
       sessionStore: sessionStore,
       profileStore: profileStore,
       books: books,
+      bookProgressOf: bookProgressOf,
+      bookLastReadAt: bookLastReadAt,
       initialYear: initialYear,
       initialMonth: initialMonth,
       now: now,
@@ -52,6 +58,8 @@ class YohakuReadingCardExportSheet extends StatefulWidget {
     required this.profileStore,
     required this.books,
     required this.initialYear,
+    this.bookProgressOf,
+    this.bookLastReadAt,
     this.initialMonth,
     this.now,
   });
@@ -59,6 +67,8 @@ class YohakuReadingCardExportSheet extends StatefulWidget {
   final ReadingSessionStore sessionStore;
   final UserProfileStore profileStore;
   final List<Novel> books;
+  final double Function(int)? bookProgressOf;
+  final int Function(int)? bookLastReadAt;
   final int initialYear;
   final int? initialMonth;
   final DateTime? now;
@@ -70,7 +80,12 @@ class YohakuReadingCardExportSheet extends StatefulWidget {
 
 class _YohakuReadingCardExportSheetState
     extends State<YohakuReadingCardExportSheet> {
-  static const String _customBookPrefix = 'custom:';
+  final _pendingCovers = <Future<void>>{};
+  bool _showCompleted = true;
+  bool _showReading = true;
+  bool _groupMonths = true;
+  int _topK = 3;
+  _ReadingCardSummary? _summary;
   static const int _minYear = 2000;
 
   final GlobalKey _cardBoundaryKey = GlobalKey();
@@ -113,6 +128,7 @@ class _YohakuReadingCardExportSheetState
   @override
   void didUpdateWidget(covariant YohakuReadingCardExportSheet oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _summary = null;
     if (oldWidget.sessionStore != widget.sessionStore) {
       oldWidget.sessionStore.removeListener(_onStoresChanged);
       widget.sessionStore.addListener(_onStoresChanged);
@@ -131,7 +147,7 @@ class _YohakuReadingCardExportSheetState
   }
 
   void _onStoresChanged() {
-    if (mounted) setState(() {});
+    if (mounted) setState(() => _summary = null);
   }
 
   int get _maxYear {
@@ -158,6 +174,7 @@ class _YohakuReadingCardExportSheetState
 
   void _stepPeriod(int delta) {
     setState(() {
+      _summary = null;
       _statusMessage = null;
       if (_period == ReadingCardPeriod.yearly) {
         _year = (_year + delta).clamp(_minYear, _maxYear);
@@ -196,6 +213,14 @@ class _YohakuReadingCardExportSheetState
 
     final dailySeconds = <String, int>{};
     final bookSeconds = <String, int>{};
+    final books = readingBooks(
+      books: widget.books,
+      store: widget.sessionStore,
+      progressOf: widget.bookProgressOf,
+      lastReadAt: widget.bookLastReadAt,
+    );
+    final grouped = _period == ReadingCardPeriod.yearly && _groupMonths;
+    final monthlyActivity = <int, Set<String>>{};
 
     for (final session in widget.sessionStore.sessions) {
       if (session.durationSeconds <= 0) continue;
@@ -205,6 +230,10 @@ class _YohakuReadingCardExportSheetState
         if (entry.value <= 0 || !entry.key.startsWith(prefix)) continue;
         dailySeconds[entry.key] = (dailySeconds[entry.key] ?? 0) + entry.value;
         matchedForSession += entry.value;
+        if (grouped) {
+          final month = int.parse(entry.key.substring(5, 7));
+          (monthlyActivity[month] ??= {}).add(session.bookId);
+        }
       }
       if (matchedForSession > 0) {
         bookSeconds[session.bookId] =
@@ -218,7 +247,27 @@ class _YohakuReadingCardExportSheetState
     }
 
     final activeDays = dailySeconds.length;
-    final booksReadCount = bookSeconds.length;
+    final active = bookSeconds.keys.toSet();
+    final shelves = <int?, ReadingShelf>{};
+    if (grouped) {
+      for (var month = 1; month <= 12; month++) {
+        shelves[month] = booksForPeriod(
+          books,
+          '$prefix${month.toString().padLeft(2, '0')}-',
+          active: monthlyActivity[month] ?? const {},
+        );
+      }
+    } else {
+      shelves[null] = booksForPeriod(books, prefix, active: active);
+    }
+    // The book count includes manually dated books even without a timed session.
+    for (final entry in books.entries) {
+      if ((entry.value.completedDate?.startsWith(prefix) ?? false) ||
+          (entry.value.status != BookReadingStatus.unread &&
+              (entry.value.startedDate?.startsWith(prefix) ?? false))) {
+        active.add(entry.key);
+      }
+    }
     final longestStreak = _computeLongestStreak(dailySeconds.keys);
     final avgDailySeconds = activeDays > 0 ? totalSeconds ~/ activeDays : 0;
 
@@ -230,10 +279,9 @@ class _YohakuReadingCardExportSheetState
       });
 
     final topBooks = sortedBooks
-        .take(3)
         .map(
           (entry) => _BookDurationEntry(
-            title: _resolveBookTitle(entry.key),
+            title: books[entry.key]!.title,
             seconds: entry.value,
           ),
         )
@@ -243,22 +291,12 @@ class _YohakuReadingCardExportSheetState
       dailySeconds: dailySeconds,
       totalSeconds: totalSeconds,
       readingDays: activeDays,
-      booksCount: booksReadCount,
+      booksCount: active.length,
+      shelves: shelves,
       longestStreak: longestStreak,
       avgDailySeconds: avgDailySeconds,
       topBooks: topBooks,
     );
-  }
-
-  String _resolveBookTitle(String bookId) {
-    for (final book in widget.books) {
-      if (book.id.toString() == bookId) return book.title;
-    }
-    if (bookId.startsWith(_customBookPrefix)) {
-      final title = bookId.substring(_customBookPrefix.length).trim();
-      if (title.isNotEmpty) return title;
-    }
-    return '书籍 #$bookId';
   }
 
   static int _computeLongestStreak(Iterable<String> dayKeys) {
@@ -300,20 +338,35 @@ class _YohakuReadingCardExportSheetState
 
   Future<Uint8List> _captureCardPng() async {
     await WidgetsBinding.instance.endOfFrame;
+    if (_pendingCovers.isNotEmpty) {
+      await Future.wait(_pendingCovers);
+      await WidgetsBinding.instance.endOfFrame;
+    }
     final boundaryObject = _cardBoundaryKey.currentContext?.findRenderObject();
     if (boundaryObject is! RenderRepaintBoundary) {
       throw StateError('无法定位阅读卡片渲染区域');
     }
-    final image = await boundaryObject.toImage(pixelRatio: 3.0);
-    try {
-      final byteData = await image.toByteData(format: ui.ImageByteFormat.png);
-      if (byteData == null) {
-        throw StateError('无法编码阅读卡片 PNG 图像');
+    // Match Android's QuoteCardImage bounds. Photo-heavy shelves may hit the
+    // encoded byte limit even when the rendered dimensions fit.
+    final size = boundaryObject.size;
+    final scale = math.min(
+      math.min(3.0, math.min(4095 / size.width, 8191 / size.height)),
+      math.sqrt(11990000 / (size.width * size.height)),
+    );
+    Future<Uint8List> encode(double ratio) async {
+      final image = await boundaryObject.toImage(pixelRatio: ratio);
+      try {
+        final data = await image.toByteData(format: ui.ImageByteFormat.png);
+        if (data == null) throw StateError('无法编码阅读卡片 PNG 图像');
+        return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+      } finally {
+        image.dispose();
       }
-      return byteData.buffer.asUint8List();
-    } finally {
-      image.dispose();
     }
+
+    final png = await encode(scale);
+    if (png.length <= 12 * 1024 * 1024) return png;
+    return encode(math.sqrt(3000000 / (size.width * size.height)));
   }
 
   Future<void> _shareCard() async {
@@ -404,12 +457,47 @@ class _YohakuReadingCardExportSheetState
     }
   }
 
+  Widget _coverOption(String label, bool selected, ValueChanged<bool> change) {
+    final colors = YohakuColors.of(context);
+    return Semantics(
+      checked: selected,
+      child: InkWell(
+        onTap: () => setState(() {
+          change(!selected);
+          _statusMessage = null;
+        }),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                selected
+                    ? Icons.check_box_outlined
+                    : Icons.check_box_outline_blank,
+                size: 17,
+                color: selected ? colors.accent : colors.mutedText,
+              ),
+              const SizedBox(width: 4),
+              Text(
+                label,
+                style: YohakuTypography.caption(
+                  selected ? colors.primaryText : colors.secondaryText,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final sheetColors = YohakuColors.of(context);
     final isDarkCard = _darkCard ?? false;
     final cardColors = isDarkCard ? YohakuColors.dark : YohakuColors.light;
-    final summary = _computeSummary();
+    final summary = _summary ??= _computeSummary();
     final profile = widget.profileStore.profile;
     final refNow = _referenceNow;
 
@@ -480,98 +568,165 @@ class _YohakuReadingCardExportSheetState
             color: sheetColors.divider,
           ),
           Flexible(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(
-                YohakuSpacing.pageHorizontal,
-                YohakuSpacing.lg,
-                YohakuSpacing.pageHorizontal,
-                YohakuSpacing.lg,
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Row(
-                    children: <Widget>[
-                      Expanded(
-                        child: _FlatSegmentedToggle<ReadingCardPeriod>(
-                          colors: sheetColors,
-                          value: _period,
-                          options: const <(ReadingCardPeriod, String)>[
-                            (ReadingCardPeriod.monthly, '月度卡片'),
-                            (ReadingCardPeriod.yearly, '年度卡片'),
-                          ],
-                          onChanged: (value) {
-                            setState(() {
-                              _period = value;
-                              if (value == ReadingCardPeriod.monthly) {
-                                final ref = _referenceNow;
-                                final maxY = _maxYear;
-                                final maxM = maxY > ref.year ? 12 : ref.month;
-                                if (_year == maxY && _month > maxM) {
-                                  _month = maxM;
+            child: IgnorePointer(
+              ignoring: _exporting,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(
+                  YohakuSpacing.pageHorizontal,
+                  YohakuSpacing.lg,
+                  YohakuSpacing.pageHorizontal,
+                  YohakuSpacing.lg,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    Row(
+                      children: <Widget>[
+                        Expanded(
+                          child: _FlatSegmentedToggle<ReadingCardPeriod>(
+                            colors: sheetColors,
+                            value: _period,
+                            options: const <(ReadingCardPeriod, String)>[
+                              (ReadingCardPeriod.monthly, '月度卡片'),
+                              (ReadingCardPeriod.yearly, '年度卡片'),
+                            ],
+                            onChanged: (value) {
+                              setState(() {
+                                _period = value;
+                                _summary = null;
+                                if (value == ReadingCardPeriod.monthly) {
+                                  final ref = _referenceNow;
+                                  final maxY = _maxYear;
+                                  final maxM = maxY > ref.year ? 12 : ref.month;
+                                  if (_year == maxY && _month > maxM) {
+                                    _month = maxM;
+                                  }
                                 }
-                              }
-                              _statusMessage = null;
-                            });
-                          },
+                                _statusMessage = null;
+                              });
+                            },
+                          ),
                         ),
+                        const SizedBox(width: YohakuSpacing.md),
+                        Expanded(
+                          child: _FlatSegmentedToggle<bool>(
+                            colors: sheetColors,
+                            value: isDarkCard,
+                            options: const <(bool, String)>[
+                              (false, '浅色纸张'),
+                              (true, '深色墨黑'),
+                            ],
+                            onChanged: (value) {
+                              setState(() {
+                                _darkCard = value;
+                                _statusMessage = null;
+                              });
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: YohakuSpacing.md),
+                    _PeriodStepper(
+                      colors: sheetColors,
+                      label: _period == ReadingCardPeriod.monthly
+                          ? '$_year年$_month月'
+                          : '$_year年',
+                      canPrev: _canGoPrev,
+                      canNext: _canGoNext,
+                      onPrev: () => _stepPeriod(-1),
+                      onNext: () => _stepPeriod(1),
+                    ),
+                    const SizedBox(height: YohakuSpacing.sm),
+                    Wrap(
+                      spacing: YohakuSpacing.md,
+                      children: [
+                        _coverOption(
+                          '读完封面',
+                          _showCompleted,
+                          (value) => _showCompleted = value,
+                        ),
+                        _coverOption(
+                          '在读封面',
+                          _showReading,
+                          (value) => _showReading = value,
+                        ),
+                        if (_period == ReadingCardPeriod.yearly)
+                          _coverOption('按月分组', _groupMonths, (value) {
+                            _groupMonths = value;
+                            _summary = null;
+                          }),
+                      ],
+                    ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '主要阅读书目',
+                            style: YohakuTypography.caption(
+                              sheetColors.secondaryText,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          tooltip: '减少书目',
+                          onPressed: _topK == 0
+                              ? null
+                              : () => setState(() {
+                                  _topK--;
+                                  _statusMessage = null;
+                                }),
+                          icon: const Icon(Icons.remove, size: 16),
+                        ),
+                        Text(
+                          _topK == 0 ? '隐藏' : 'Top $_topK',
+                          style: YohakuTypography.monoSmall(sheetColors.accent),
+                        ),
+                        IconButton(
+                          tooltip: '增加书目',
+                          onPressed:
+                              _topK >= math.max(3, summary.topBooks.length)
+                              ? null
+                              : () => setState(() {
+                                  _topK++;
+                                  _statusMessage = null;
+                                }),
+                          icon: const Icon(Icons.add, size: 16),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: YohakuSpacing.sm),
+                    RepaintBoundary(
+                      key: _cardBoundaryKey,
+                      child: _StationeryReadingCard(
+                        colors: cardColors,
+                        profile: profile,
+                        period: _period,
+                        year: _year,
+                        month: _month,
+                        summary: summary,
+                        generatedAt: refNow,
+                        showCompleted: _showCompleted,
+                        showReading: _showReading,
+                        pendingCovers: _pendingCovers,
+                        topK: _topK,
                       ),
-                      const SizedBox(width: YohakuSpacing.md),
-                      Expanded(
-                        child: _FlatSegmentedToggle<bool>(
-                          colors: sheetColors,
-                          value: isDarkCard,
-                          options: const <(bool, String)>[
-                            (false, '浅色纸张'),
-                            (true, '深色墨黑'),
-                          ],
-                          onChanged: (value) {
-                            setState(() {
-                              _darkCard = value;
-                              _statusMessage = null;
-                            });
-                          },
+                    ),
+                    if (_statusMessage != null) ...<Widget>[
+                      const SizedBox(height: YohakuSpacing.md),
+                      Text(
+                        _statusMessage!,
+
+                        textAlign: TextAlign.center,
+                        style: YohakuTypography.caption(
+                          _statusIsError
+                              ? sheetColors.danger
+                              : sheetColors.accent,
                         ),
                       ),
                     ],
-                  ),
-                  const SizedBox(height: YohakuSpacing.md),
-                  _PeriodStepper(
-                    colors: sheetColors,
-                    label: _period == ReadingCardPeriod.monthly
-                        ? '$_year年$_month月'
-                        : '$_year年',
-                    canPrev: _canGoPrev,
-                    canNext: _canGoNext,
-                    onPrev: () => _stepPeriod(-1),
-                    onNext: () => _stepPeriod(1),
-                  ),
-                  const SizedBox(height: YohakuSpacing.lg),
-                  RepaintBoundary(
-                    key: _cardBoundaryKey,
-                    child: _StationeryReadingCard(
-                      colors: cardColors,
-                      profile: profile,
-                      period: _period,
-                      year: _year,
-                      month: _month,
-                      summary: summary,
-                      generatedAt: refNow,
-                    ),
-                  ),
-                  if (_statusMessage != null) ...<Widget>[
-                    const SizedBox(height: YohakuSpacing.md),
-                    Text(
-                      _statusMessage!,
-                      textAlign: TextAlign.center,
-                      style: YohakuTypography.caption(
-                        _statusIsError
-                            ? sheetColors.danger
-                            : sheetColors.accent,
-                      ),
-                    ),
                   ],
-                ],
+                ),
               ),
             ),
           ),
@@ -638,6 +793,7 @@ class _ReadingCardSummary {
     required this.longestStreak,
     required this.avgDailySeconds,
     required this.topBooks,
+    required this.shelves,
   });
 
   final Map<String, int> dailySeconds;
@@ -647,6 +803,7 @@ class _ReadingCardSummary {
   final int longestStreak;
   final int avgDailySeconds;
   final List<_BookDurationEntry> topBooks;
+  final Map<int?, ReadingShelf> shelves;
 }
 
 class _BookDurationEntry {
@@ -665,6 +822,10 @@ class _StationeryReadingCard extends StatelessWidget {
     required this.month,
     required this.summary,
     required this.generatedAt,
+    required this.showCompleted,
+    required this.showReading,
+    required this.pendingCovers,
+    required this.topK,
   });
 
   final YohakuColors colors;
@@ -674,9 +835,58 @@ class _StationeryReadingCard extends StatelessWidget {
   final int month;
   final _ReadingCardSummary summary;
   final DateTime generatedAt;
+  final bool showCompleted;
+  final bool showReading;
+  final Set<Future<void>> pendingCovers;
+  final int topK;
+
+  Widget _shelf(int? month, ReadingShelf shelf) {
+    final completed = showCompleted ? shelf.completed.length : 0;
+    final count = completed + (showReading ? shelf.reading.length : 0);
+    if (count == 0) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: YohakuSpacing.xl),
+        Row(
+          children: [
+            Expanded(
+              child: Container(
+                height: YohakuSpacing.hairline,
+                color: colors.divider,
+              ),
+            ),
+            const SizedBox(width: YohakuSpacing.sm),
+            Text(
+              month == null ? '阅读书架' : '$month 月',
+              style: YohakuTypography.monoSmall(colors.accent),
+            ),
+          ],
+        ),
+        const SizedBox(height: YohakuSpacing.md),
+        YohakuCoverGrid(
+          itemCount: count,
+          itemBuilder: (context, index) {
+            final done = index < completed;
+            final book = done
+                ? shelf.completed[index]
+                : shelf.reading[index - completed];
+            return YohakuCoverTile(
+              title: book.title,
+              coverUrl: book.coverUrl,
+              colors: colors,
+              caption: done ? '读完' : '在读',
+              pendingCovers: pendingCovers,
+            );
+          },
+        ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    final topCount = math.min(topK, summary.topBooks.length);
     final periodBadge = period == ReadingCardPeriod.monthly
         ? '$year · ${month.toString().padLeft(2, '0')}'
         : '$year';
@@ -856,33 +1066,46 @@ class _StationeryReadingCard extends StatelessWidget {
               today: generatedAt,
             ),
 
-          const SizedBox(height: 20),
-          Container(height: YohakuSpacing.hairline, color: colors.divider),
-          const SizedBox(height: 14),
+          if (showCompleted || showReading)
+            for (final entry in summary.shelves.entries)
+              _shelf(entry.key, entry.value),
 
-          // Top Books Section
-          Row(
-            children: <Widget>[
-              Text('主要阅读书目', style: YohakuTypography.caption(colors.mutedText)),
-              const Spacer(),
-              if (summary.topBooks.isNotEmpty)
+          if (topK > 0) ...[
+            const SizedBox(height: 20),
+            Container(height: YohakuSpacing.hairline, color: colors.divider),
+            const SizedBox(height: 14),
+
+            // Top Books Section
+            Row(
+              children: <Widget>[
                 Text(
-                  'TOP ${summary.topBooks.length}',
-                  style: YohakuTypography.monoSmall(
-                    colors.mutedText,
-                    size: 10,
-                  ).copyWith(letterSpacing: 0.7),
+                  '主要阅读书目',
+                  style: YohakuTypography.caption(colors.mutedText),
                 ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          if (summary.topBooks.isEmpty)
-            Text(
-              period == ReadingCardPeriod.yearly ? '本年暂无阅读记录' : '本月暂无阅读记录',
-              style: YohakuTypography.caption(colors.mutedText),
-            )
-          else
-            _TopBooksList(books: summary.topBooks, colors: colors),
+                const Spacer(),
+                if (topCount > 0)
+                  Text(
+                    'TOP $topCount',
+                    style: YohakuTypography.monoSmall(
+                      colors.mutedText,
+                      size: 10,
+                    ).copyWith(letterSpacing: 0.7),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            if (topCount == 0)
+              Text(
+                period == ReadingCardPeriod.yearly ? '本年暂无阅读记录' : '本月暂无阅读记录',
+                style: YohakuTypography.caption(colors.mutedText),
+              )
+            else
+              _TopBooksList(
+                books: summary.topBooks,
+                count: topCount,
+                colors: colors,
+              ),
+          ],
 
           const SizedBox(height: 18),
           Container(height: YohakuSpacing.hairline, color: colors.divider),
@@ -904,13 +1127,6 @@ class _StationeryReadingCard extends StatelessWidget {
                   letterSpacing: 0.3,
                   color: colors.primaryText,
                 ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                '余白阅读',
-                style: YohakuTypography.caption(
-                  colors.mutedText,
-                ).copyWith(fontSize: 11.5),
               ),
               const Spacer(),
               Text(
@@ -1365,7 +1581,13 @@ class _CompactLegend extends StatelessWidget {
 }
 
 class _TopBooksList extends StatelessWidget {
-  const _TopBooksList({required this.books, required this.colors});
+  const _TopBooksList({
+    required this.books,
+    required this.count,
+    required this.colors,
+  });
+
+  final int count;
 
   final List<_BookDurationEntry> books;
   final YohakuColors colors;
@@ -1375,7 +1597,7 @@ class _TopBooksList extends StatelessWidget {
     final maxSeconds = books.first.seconds;
     return Column(
       children: <Widget>[
-        for (var i = 0; i < books.length; i++) ...<Widget>[
+        for (var i = 0; i < count; i++) ...<Widget>[
           if (i > 0) const SizedBox(height: 9),
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1385,7 +1607,7 @@ class _TopBooksList extends StatelessWidget {
                   SizedBox(
                     width: 22,
                     child: Text(
-                      '0${i + 1}',
+                      (i + 1).toString().padLeft(2, '0'),
                       style: YohakuTypography.monoSmall(
                         colors.mutedText,
                         size: 11,

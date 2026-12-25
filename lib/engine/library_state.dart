@@ -293,6 +293,8 @@ class ReaderBookmark {
 
 enum YohakuLibrarySort { recentRead, recentImported, title, author, progress }
 
+enum YohakuLibraryView { details, grid, list }
+
 class LibraryState extends ChangeNotifier {
   LibraryState(this._prefs, {UserFontStore? fonts})
     : fonts = fonts ?? UserFontStore(),
@@ -884,6 +886,23 @@ class LibraryState extends ChangeNotifier {
       if (!_disposed) _searchChanges.notifyListeners();
     });
   }
+
+  static const _viewKey = 'yohaku_library_view_v1';
+
+  YohakuLibraryView get libraryView {
+    final name = _prefs.get(_viewKey);
+    return YohakuLibraryView.values
+            .where((view) => view.name == name)
+            .firstOrNull ??
+        YohakuLibraryView.details;
+  }
+
+  Future<void> setLibraryView(YohakuLibraryView view) =>
+      _queuePositionWrite(() async {
+        if (libraryView == view) return;
+        await writeLibraryPreference(_prefs, _viewKey, view.name);
+        if (!_disposed) notifyListeners();
+      });
 
   static const _sortKey = 'yohaku_library_sort_v1';
 

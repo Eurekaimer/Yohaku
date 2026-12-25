@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yohaku/engine/catalog.dart';
 import 'package:yohaku/app/theme/app_theme.dart';
+import 'package:yohaku/app/library/book_detail_page.dart';
+import 'package:yohaku/app/statistics/statistics_page.dart';
 import 'package:yohaku/app/profile/user_profile_store.dart';
 import 'package:yohaku/app/statistics/reading_session.dart';
 import 'package:yohaku/app/statistics/reading_session_store.dart';
@@ -71,6 +73,121 @@ void main() {
   });
 
   group('YohakuReadingCardExportSheet', () {
+    testWidgets(
+      'manual dates, cross-month progress and configurable rankings',
+      (tester) async {
+        final now = DateTime(2026, 3, 20);
+        final store = ReadingSessionStore.inMemory(
+          bookMetas: const {
+            'custom:手动读完': BookReadingMeta(
+              bookId: 'custom:手动读完',
+              completedDate: '2026-03-07',
+            ),
+            'custom:往年读完': BookReadingMeta(
+              bookId: 'custom:往年读完',
+              completedDate: '2025-03-09',
+            ),
+          },
+          sessions: [
+            for (final (name, start, minutes, progress) in [
+              ('跨月读完', DateTime(2026, 2, 28, 23, 55), 15, 1.0),
+              ('漫长纪行', DateTime(2026, 3, 5), 40, 0.3),
+              ('短篇故事', DateTime(2026, 3, 6), 5, 0.1),
+              ('山间夜话', DateTime(2026, 3, 7), 2, 0.2),
+            ])
+              ReadingSession(
+                id: name,
+                bookId: 'custom:$name',
+                startedAt: start,
+                endedAt: start.add(Duration(minutes: minutes)),
+                durationSeconds: minutes * 60,
+                progressAfter: progress,
+                source: ReadingSessionSource.manual,
+                createdAt: start,
+                updatedAt: start,
+              ),
+          ],
+        );
+        addTearDown(store.dispose);
+        final profile = UserProfileStore.inMemory();
+        addTearDown(profile.dispose);
+        await tester.binding.setSurfaceSize(const Size(360, 800));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: buildYohakuTheme(Brightness.light),
+            home: Scaffold(
+              body: YohakuStatisticsPage(
+                sessionStore: store,
+                profileStore: profile,
+                books: const [],
+                bookProgressOf: (_) => 0,
+                now: now,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final covers = find.byType(YohakuBookCover);
+        expect(covers, findsNWidgets(2));
+        expect(find.text('03.01'), findsOneWidget);
+        expect(find.text('03.07'), findsOneWidget);
+        expect(
+          tester.getBottomLeft(covers.first).dy,
+          lessThan(tester.getTopLeft(find.text('年度热力图')).dy),
+        );
+        expect(tester.getSize(covers.first), tester.getSize(covers.last));
+
+        Future<void> tap(Finder target) async {
+          await tester.tap(target);
+          await tester.pumpAndSettle();
+        }
+
+        await tap(find.text('导出卡片'));
+        final card = find.byType(YohakuReadingCardExportSheet);
+        Finder inside(Finder finder) =>
+            find.descendant(of: card, matching: finder);
+        expect(inside(covers), findsNWidgets(5));
+        expect(inside(find.text('往年读完')), findsNothing);
+        expect(inside(find.text('TOP 3')), findsOneWidget);
+        expect(inside(find.text('10m')), findsOneWidget);
+        expect(
+          tester.getSize(inside(covers).first),
+          tester.getSize(inside(covers).last),
+        );
+        expect(
+          tester.getTopLeft(inside(covers).last).dy,
+          greaterThan(tester.getTopLeft(inside(covers).first).dy),
+        );
+        await tap(find.text('在读封面'));
+        expect(inside(covers), findsNWidgets(2));
+        await tap(find.text('读完封面'));
+        expect(inside(covers), findsNothing);
+        await tap(find.byTooltip('增加书目'));
+        expect(inside(find.text('山间夜话')), findsOneWidget);
+        for (var i = 0; i < 3; i++) {
+          await tap(find.byTooltip('减少书目'));
+        }
+        expect(inside(find.text('TOP 1')), findsOneWidget);
+        expect(inside(find.text('漫长纪行')), findsOneWidget);
+        expect(inside(find.text('跨月读完')), findsNothing);
+        await tap(find.text('年度卡片'));
+        await tap(find.text('读完封面'));
+        expect(inside(find.text('3 月')), findsOneWidget);
+        expect(inside(find.text('2 月')), findsNothing);
+        await tap(find.text('在读封面'));
+        expect(inside(find.text('2 月')), findsOneWidget);
+        expect(inside(find.text('跨月读完')), findsNWidgets(2));
+        await tap(find.text('按月分组'));
+        expect(inside(find.text('跨月读完')), findsOneWidget);
+        expect(inside(find.text('2 月')), findsNothing);
+        await tap(find.byTooltip('减少书目'));
+        expect(inside(find.text('TOP 1')), findsNothing);
+        expect(inside(find.text('Yohaku')), findsOneWidget);
+        expect(inside(find.text('余白阅读')), findsNothing);
+      },
+    );
+
     testWidgets('renders monthly and yearly cards with custom user profile', (
       tester,
     ) async {
@@ -120,7 +237,10 @@ void main() {
       // Custom profile info and book title appear on the monthly card.
       expect(find.text('Eurekaimer'), findsOneWidget);
       expect(find.text('慢慢读书'), findsOneWidget);
-      expect(find.text('一周一次买下同班同学的那些事'), findsOneWidget);
+      expect(find.text('一周一次买下同班同学的那些事'), findsNWidgets(2));
+      expect(find.text('在读'), findsOneWidget);
+      expect(find.text('余白阅读'), findsNothing);
+      expect(find.text('Yohaku'), findsOneWidget);
       expect(find.text('分享卡片'), findsOneWidget);
       expect(find.text('保存到相册'), findsOneWidget);
 

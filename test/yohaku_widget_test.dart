@@ -565,9 +565,14 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('作者'));
       await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('书库视图'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('窗格视图'));
+      await tester.pumpAndSettle();
       final restored = await LibraryState.load();
       addTearDown(restored.dispose);
       expect(restored.librarySort, YohakuLibrarySort.author);
+      expect(restored.libraryView, YohakuLibraryView.grid);
     });
 
     testWidgets(
@@ -618,6 +623,10 @@ void main() {
           );
         });
 
+        // Reload persisted positions so subsequent preference writes run in
+        // the widget test's clock, not the real file-import zone.
+        libraryState.dispose();
+        libraryState = await LibraryState.load();
         Novel? openedNovel;
 
         await tester.pumpWidget(
@@ -679,6 +688,43 @@ void main() {
         expect(openedNovel?.title, '夏目之心');
         expect(unreadBook.id, isNot(readingBook.id));
         expect(completedBook.id, isNot(readingBook.id));
+
+        await tester.binding.setSurfaceSize(const Size(360, 740));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpAndSettle();
+        Future<void> switchView(String label) async {
+          await tester.tap(find.byTooltip('书库视图'));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(label));
+          await tester.pumpAndSettle();
+        }
+
+        await switchView('窗格视图');
+        final covers = find.byType(YohakuBookCover);
+        expect(covers, findsNWidgets(3));
+        expect(tester.getSize(covers.first), tester.getSize(covers.last));
+        expect(
+          tester.getTopLeft(covers.first).dy,
+          tester.getTopLeft(covers.last).dy,
+        );
+        expect(tester.getTopRight(covers.last).dx, closeTo(340, 0.01));
+        await tester.tap(find.text('雪国物语'));
+        expect(openedNovel?.id, unreadBook.id);
+        await tester.tap(find.text('阅读中'));
+        await tester.pumpAndSettle();
+        expect(covers, findsOneWidget);
+        final width = tester.getSize(covers).width;
+        await tester.binding.setSurfaceSize(const Size(720, 740));
+        await tester.pumpAndSettle();
+        expect(tester.getSize(covers).width, lessThan(width * 1.25));
+        await switchView('列表视图');
+        expect(covers, findsNothing);
+        expect(find.text('雪国物语'), findsNothing);
+        expect(find.text('夏目漱石'), findsOneWidget);
+        await tester.tap(find.text('夏目之心'));
+        expect(openedNovel?.id, readingBook.id);
+        await switchView('图文视图');
+        expect(covers, findsOneWidget);
       },
     );
 

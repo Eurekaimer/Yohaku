@@ -16,6 +16,7 @@ import '../../engine/library_state.dart';
 import '../statistics/reading_session.dart';
 import '../statistics/reading_session_store.dart';
 import 'book_detail_page.dart';
+import 'cover_grid.dart';
 
 /// Status filter tabs for [YohakuLibraryPage].
 enum YohakuLibraryFilter { all, unread, reading, completed }
@@ -162,6 +163,14 @@ class _YohakuLibraryPageState extends State<YohakuLibraryPage> {
       });
     } else {
       _searchFocusNode.unfocus();
+    }
+  }
+
+  Future<void> _setView(YohakuLibraryView next) async {
+    try {
+      await widget.libraryState.setLibraryView(next);
+    } catch (_) {
+      _showSnackBar('书库视图保存失败，请重试');
     }
   }
 
@@ -931,6 +940,56 @@ class _YohakuLibraryPageState extends State<YohakuLibraryPage> {
     final colors = YohakuColors.of(context);
     final allBooks = widget.repository.books;
     final visibleBooks = _visibleBooks();
+    final view = widget.libraryState.libraryView;
+    const views = {
+      YohakuLibraryView.details: (Icons.view_agenda_outlined, '图文视图'),
+      YohakuLibraryView.grid: (Icons.grid_view_outlined, '窗格视图'),
+      YohakuLibraryView.list: (Icons.view_list_outlined, '列表视图'),
+    };
+
+    Widget buildBook(BuildContext context, int index) {
+      final novel = visibleBooks[index];
+      final progress = yohakuBookProgress(
+        novel,
+        widget.libraryState,
+        widget.sessionStore,
+      );
+      void open() => widget.onOpenReader(novel);
+      void menu() => _showBookActions(novel);
+      if (view == YohakuLibraryView.grid) {
+        return YohakuCoverTile(
+          title: novel.title,
+          coverUrl: novel.coverUrl,
+          colors: colors,
+          caption: '${(progress * 100).toStringAsFixed(1)}%',
+          onTap: open,
+          onMenu: menu,
+        );
+      }
+      final detailed = view == YohakuLibraryView.details;
+      return _LibraryBookRow(
+        novel: novel,
+        chapterLabel: detailed
+            ? _chapterLabelFor(
+                novel,
+                widget.sessionStore.metaFor('${novel.id}'),
+              )
+            : null,
+        progress: progress,
+        relativeTime: detailed
+            ? _relativeTimeLabel(
+                yohakuBookLastReadAt(
+                  novel,
+                  widget.libraryState,
+                  widget.sessionStore,
+                ),
+              )
+            : null,
+        colors: colors,
+        onTap: open,
+        onMenu: menu,
+      );
+    }
 
     return Scaffold(
       backgroundColor: colors.background,
@@ -955,6 +1014,53 @@ class _YohakuLibraryPageState extends State<YohakuLibraryPage> {
                       'Library',
                       style: YohakuTypography.pageTitleEn(colors.primaryText),
                     ),
+                  ),
+                  PopupMenuButton<YohakuLibraryView>(
+                    tooltip: '书库视图',
+                    initialValue: view,
+                    onSelected: _setView,
+                    icon: Icon(
+                      views[view]!.$1,
+                      size: 21,
+                      color: colors.primaryText,
+                    ),
+                    elevation: 0,
+                    color: colors.surface,
+                    surfaceTintColor: Colors.transparent,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(
+                        YohakuSpacing.radiusSubtle,
+                      ),
+                      side: BorderSide(
+                        color: colors.divider,
+                        width: YohakuSpacing.hairline,
+                      ),
+                    ),
+                    itemBuilder: (context) => [
+                      for (final entry in views.entries)
+                        PopupMenuItem(
+                          value: entry.key,
+                          child: Row(
+                            children: [
+                              Icon(
+                                entry.value.$1,
+                                size: 18,
+                                color: colors.secondaryText,
+                              ),
+                              const SizedBox(width: YohakuSpacing.md),
+                              Text(
+                                entry.value.$2,
+                                style: YohakuTypography.body(
+                                  entry.key == view
+                                      ? colors.accent
+                                      : colors.primaryText,
+                                  size: 14,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
                   ),
                   IconButton(
                     tooltip: _searchOpen ? '关闭搜索' : '搜索书库',
@@ -1176,7 +1282,17 @@ class _YohakuLibraryPageState extends State<YohakuLibraryPage> {
                   ? _buildEmptyLibrary(colors)
                   : visibleBooks.isEmpty
                   ? _buildEmptyFilter(colors)
+                  : view == YohakuLibraryView.grid
+                  ? Padding(
+                      padding: YohakuSpacing.pagePadding,
+                      child: YohakuCoverGrid(
+                        scrollable: true,
+                        itemCount: visibleBooks.length,
+                        itemBuilder: buildBook,
+                      ),
+                    )
                   : ListView.separated(
+                      key: ValueKey(view),
                       padding: const EdgeInsets.only(bottom: YohakuSpacing.xxl),
                       itemCount: visibleBooks.length,
                       separatorBuilder: (_, _) => Padding(
@@ -1189,29 +1305,7 @@ class _YohakuLibraryPageState extends State<YohakuLibraryPage> {
                           color: colors.divider,
                         ),
                       ),
-                      itemBuilder: (context, index) {
-                        final novel = visibleBooks[index];
-                        final meta = widget.sessionStore.metaFor('${novel.id}');
-                        final progress = yohakuBookProgress(
-                          novel,
-                          widget.libraryState,
-                          widget.sessionStore,
-                        );
-                        final lastReadMs = yohakuBookLastReadAt(
-                          novel,
-                          widget.libraryState,
-                          widget.sessionStore,
-                        );
-                        return _LibraryBookRow(
-                          novel: novel,
-                          chapterLabel: _chapterLabelFor(novel, meta),
-                          progress: progress,
-                          relativeTime: _relativeTimeLabel(lastReadMs),
-                          colors: colors,
-                          onTap: () => widget.onOpenReader(novel),
-                          onMenu: () => _showBookActions(novel),
-                        );
-                      },
+                      itemBuilder: buildBook,
                     ),
             ),
           ],
@@ -1303,7 +1397,7 @@ class _LibraryBookRow extends StatelessWidget {
   });
 
   final Novel novel;
-  final String chapterLabel;
+  final String? chapterLabel;
   final double progress;
   final String? relativeTime;
   final YohakuColors colors;
@@ -1314,6 +1408,56 @@ class _LibraryBookRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final clamped = progress.clamp(0.0, 1.0);
     final progressText = '${(clamped * 100).toStringAsFixed(1)}%';
+    if (chapterLabel == null) {
+      return InkWell(
+        onTap: onTap,
+        onLongPress: onMenu,
+        child: Padding(
+          padding: const EdgeInsets.only(
+            left: YohakuSpacing.pageHorizontal,
+            right: YohakuSpacing.sm,
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: Text(
+                  novel.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: YohakuTypography.bookTitle(
+                    colors.primaryText,
+                  ).copyWith(fontSize: 15),
+                ),
+              ),
+              const SizedBox(width: YohakuSpacing.sm),
+              Expanded(
+                flex: 2,
+                child: Text(
+                  novel.author,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: YohakuTypography.caption(colors.secondaryText),
+                ),
+              ),
+              const SizedBox(width: YohakuSpacing.sm),
+              Text(
+                progressText,
+                style: YohakuTypography.monoSmall(
+                  colors.secondaryText,
+                  size: 11.5,
+                ),
+              ),
+              IconButton(
+                tooltip: '书籍操作',
+                onPressed: onMenu,
+                icon: Icon(Icons.more_horiz, size: 18, color: colors.mutedText),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
 
     return InkWell(
       onTap: onTap,
@@ -1377,7 +1521,7 @@ class _LibraryBookRow extends StatelessWidget {
                     children: [
                       Expanded(
                         child: Text(
-                          chapterLabel,
+                          chapterLabel!,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: YohakuTypography.caption(colors.mutedText),
