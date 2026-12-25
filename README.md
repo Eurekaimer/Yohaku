@@ -27,7 +27,7 @@ A quiet, minimalist, offline-first personal e-book reader for Android — built 
 Three quiet top-level views plus a full-screen reader:
 
 1. **Library** — Switch between a cover grid, detailed rows and a text-only list. Your choice is remembered. Search by title, author or filename, sort and filter by status, or import, export and share local books.
-2. **Statistics** — See this month’s finished books above the annual heatmap, track reading time and streaks, and edit individual sessions. Monthly and yearly cards let you choose finished and in-progress covers, group a year by month, and adjust or hide the ranking by reading time.
+2. **Statistics** — Long-press a book in this month’s finished list or a monthly or yearly card to clear its history and progress across all months, even after removing it from Library. Books still in Library can also be opened or edited there. Cards let you choose finished and in-progress covers, group a year by month, and adjust or hide the ranking by reading time.
 3. **Settings** — Flat grouped settings for Profile, Appearance, Reading defaults, Library management, Data export/import, and About/Licenses.
 
 ## Building from Source

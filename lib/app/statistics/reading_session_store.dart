@@ -215,13 +215,29 @@ class ReadingSessionStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Deletes all sessions associated with [bookId].
-  Future<void> deleteSessionsForBook(String bookId) async {
+  /// Clear timed and manually dated history together, even without sessions.
+  Future<void> deleteBookHistory(
+    String bookId, {
+    required bool keepMetadata,
+  }) async {
     final before = _sessionsById.length;
     _sessionsById.removeWhere((_, session) => session.bookId == bookId);
-    if (_sessionsById.length == before) return;
-    _invalidateCaches();
-    await _persistSessions();
+    final meta = _bookMetas.remove(bookId);
+    if (keepMetadata && meta != null) {
+      _bookMetas[bookId] = meta.copyWith(
+        clearStatusOverride: true,
+        clearStartedDate: true,
+        clearCompletedDate: true,
+        rereadCount: 0,
+        updatedAt: DateTime.now(),
+      );
+    }
+    if (_sessionsById.length != before) {
+      _invalidateCaches();
+      await _persistSessions();
+    }
+    if (meta != null) await _persistBookMetas();
+    // A position-only finish also needs to invalidate open card previews.
     notifyListeners();
   }
 

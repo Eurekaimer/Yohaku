@@ -797,6 +797,126 @@ void main() {
   });
 
   group('YohakuStatisticsPage', () {
+    for (final removed in [false, true]) {
+      testWidgets(
+        'long press clears saved completion after reload (removed: $removed)',
+        (tester) async {
+          late Novel book;
+          await tester.runAsync(() async {
+            book = await _importSampleTxtBook(
+              store,
+              fileName: 'winter.txt',
+              title: '冬日记',
+              author: '冬',
+              bodySeed: '一场雪',
+            );
+            await libraryState.savePosition(
+              novel: book,
+              chapter: book.chapters.length - 1,
+              offset: 100,
+              maximum: 100,
+              width: 360,
+            );
+            if (removed) await store.remove(book.id);
+          });
+          libraryState.dispose();
+          libraryState = await LibraryState.load();
+          final id = '${book.id}';
+          final now = DateTime.fromMillisecondsSinceEpoch(
+            libraryState.lastReadAt(book.id),
+          );
+          if (!removed) {
+            await sessionStore.updateBookMeta(
+              BookReadingMeta(
+                bookId: id,
+                statusOverride: BookReadingStatus.completed,
+                completedDate: formatCivilDate(now),
+                startedDate: formatCivilDate(now),
+                rereadCount: 2,
+                tags: const ['冬'],
+                volume: 3,
+                isPublicForBlog: false,
+              ),
+            );
+          }
+          Novel? opened;
+          await tester.pumpWidget(
+            _wrapApp(
+              Scaffold(
+                body: YohakuStatisticsPage(
+                  sessionStore: sessionStore,
+                  books: repository.books,
+                  now: now,
+                  library: (
+                    repository: repository,
+                    state: libraryState,
+                    openReader: (novel) => opened = novel,
+                  ),
+                  bookProgressOf: (_) =>
+                      yohakuBookProgress(book, libraryState, sessionStore),
+                  bookLastReadAt: libraryState.lastReadAt,
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final cover = find.byType(YohakuBookCover);
+          Future<void> menu() async {
+            await tester.longPress(cover);
+            await tester.pumpAndSettle();
+          }
+
+          Future<void> tap(String label) async {
+            await tester.tap(find.text(label));
+            await tester.pumpAndSettle();
+          }
+
+          expect(find.text('冬日记'), findsOneWidget);
+          await menu();
+          if (removed) {
+            expect(find.text('阅读'), findsNothing);
+            expect(find.text('编辑书籍信息'), findsNothing);
+          } else {
+            await tap('阅读');
+            expect(opened?.id, book.id);
+            await menu();
+            await tap('编辑书籍信息');
+            expect(find.widgetWithText(TextField, '冬日记'), findsOneWidget);
+            await tap('取消');
+            await menu();
+          }
+          await tap('删除阅读记录');
+          await tap('取消');
+          expect(libraryState.finishedReading(book), isTrue);
+          await menu();
+          await tap('删除阅读记录');
+          await tap('删除');
+          expect(cover, findsNothing);
+          expect(find.text('0 本'), findsOneWidget);
+          final restored = await LibraryState.load();
+          addTearDown(restored.dispose);
+          expect(restored.hasRead(book.id), isFalse);
+          expect(store.contains(book.id), !removed);
+          if (!removed) {
+            final reloaded = await ReadingSessionStore.load();
+            addTearDown(reloaded.dispose);
+            final meta = reloaded.metaFor(id);
+            expect(meta.completedDate, isNull);
+            expect(meta.startedDate, isNull);
+            expect(meta.statusOverride, isNull);
+            expect(meta.rereadCount, 0);
+            expect(meta.tags, ['冬']);
+            expect(meta.volume, 3);
+            expect(meta.isPublicForBlog, isFalse);
+            expect(
+              yohakuBookStatus(book, restored, reloaded),
+              BookReadingStatus.unread,
+            );
+          }
+        },
+      );
+    }
+
     testWidgets(
       'renders Statistics header, summary metrics, year switcher, and annual heatmap',
       (tester) async {

@@ -908,18 +908,16 @@ class _YohakuLibraryPageState extends State<YohakuLibraryPage> {
 
     if (outcome == null || !mounted) return;
     try {
+      if (outcome == _RemoveBookMode.fileOnlyKeepHistory) {
+        await widget.libraryState.rememberNovel(novel);
+      }
       await widget.repository.local.remove(novel.id);
       if (outcome == _RemoveBookMode.deleteFileAndHistory) {
-        final bookIdKey = '${novel.id}';
-        await widget.sessionStore.deleteSessionsForBook(bookIdKey);
-        await widget.sessionStore.updateBookMeta(
-          BookReadingMeta(
-            bookId: bookIdKey,
-            isPublicForBlog: false,
-            updatedAt: DateTime.now(),
-          ),
+        await widget.libraryState.deleteReadingProgress(novel.id);
+        await widget.sessionStore.deleteBookHistory(
+          '${novel.id}',
+          keepMetadata: false,
         );
-        await widget.libraryState.hideReadingHistory(novel.id);
         final marks = widget.libraryState.bookmarksFor(novel.id);
         for (final mark in marks) {
           await widget.libraryState.removeBookmark(novel.id, mark.id);

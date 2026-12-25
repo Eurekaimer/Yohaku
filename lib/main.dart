@@ -259,10 +259,17 @@ class _YohakuAppState extends State<YohakuApp> with WidgetsBindingObserver {
                       sessionStore: widget.sessionStore,
                       profileStore: widget.profileStore,
                       books: widget.repository.books,
+                      library: (
+                        repository: widget.repository,
+                        state: widget.state,
+                        openReader: _openReader,
+                      ),
                       legacyTotalSeconds: widget.state.legacyTotalSeconds,
                       bookLastReadAt: widget.state.lastReadAt,
                       bookProgressOf: (bookId) {
-                        final book = widget.repository.localBookOf(bookId);
+                        final book =
+                            widget.repository.localBookOf(bookId) ??
+                            widget.state.cachedNovel(bookId);
                         if (book == null) return 0;
                         return yohakuBookProgress(
                           book,

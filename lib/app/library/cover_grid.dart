@@ -121,7 +121,7 @@ class YohakuCoverTile extends StatelessWidget {
                 ),
               ),
             ),
-            if (onMenu != null)
+            if (onTap != null && onMenu != null)
               InkWell(
                 onTap: onMenu,
                 child: Padding(
@@ -141,7 +141,7 @@ class YohakuCoverTile extends StatelessWidget {
         ),
       ],
     );
-    if (onTap == null) return tile;
+    if (onTap == null && onMenu == null) return tile;
     return InkWell(onTap: onTap, onLongPress: onMenu, child: tile);
   }
 }

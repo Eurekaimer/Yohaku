@@ -1062,16 +1062,17 @@ class LibraryState extends ChangeNotifier {
   Set<int> get recordedReadingIds =>
       Set.unmodifiable({..._chapters.keys, ..._positions.keys});
 
+  Iterable<int> get visibleReadingIds => {
+    ..._chapters.keys,
+    ..._positions.keys,
+  }.where((id) => id > 0 && !_hiddenHistory.contains(id));
+
   List<int> get readingHistoryIds {
-    final ids =
-        {
-            ..._chapters.keys,
-            ..._positions.keys,
-          }.where((id) => id > 0 && !_hiddenHistory.contains(id)).toList()
-          ..sort((a, b) {
-            final time = lastReadAt(b).compareTo(lastReadAt(a));
-            return time != 0 ? time : a.compareTo(b);
-          });
+    final ids = visibleReadingIds.toList()
+      ..sort((a, b) {
+        final time = lastReadAt(b).compareTo(lastReadAt(a));
+        return time != 0 ? time : a.compareTo(b);
+      });
     return List.unmodifiable(ids);
   }
 
@@ -1098,6 +1099,27 @@ class LibraryState extends ChangeNotifier {
       await write();
     });
     return _positionWrites;
+  }
+
+  /// Remove both resume formats so a saved last page cannot restore a finish.
+  Future<void> deleteReadingProgress(int id) {
+    return _queuePositionWrite(() async {
+      if (!hasRead(id) && !_hiddenHistory.contains(id)) return;
+      await _commitLibraryRecords({
+        'chapter_$id': null,
+        'reading_position_$id': null,
+        if (_hiddenHistory.contains(id))
+          'reading_history_hidden': [
+            for (final key in _hiddenHistory)
+              if (key != id) '$key',
+          ],
+      });
+      _positions.remove(id);
+      _chapters.remove(id);
+      _hiddenHistory.remove(id);
+      _historyChanged();
+      if (!_disposed) notifyListeners();
+    });
   }
 
   /// Hide history without destroying resume positions, shelf or body files.
@@ -2391,7 +2413,7 @@ class LibraryState extends ChangeNotifier {
       a.annotation.color == b.annotation.color &&
       a.note == b.note;
 
-  Future<void> _commitLibraryRecords(Map<String, Object> changes) async {
+  Future<void> _commitLibraryRecords(Map<String, Object?> changes) async {
     changes.removeWhere(
       (key, value) => jsonEncode(_prefs.get(key)) == jsonEncode(value),
     );

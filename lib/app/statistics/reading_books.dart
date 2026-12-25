@@ -1,9 +1,18 @@
 import '../../engine/catalog.dart';
+import '../../engine/library_state.dart';
+import '../storage/local_novel_repository.dart';
 import 'reading_session.dart';
 import 'reading_session_store.dart';
 
+typedef ReadingLibrary = ({
+  LocalNovelRepository repository,
+  LibraryState state,
+  void Function(Novel) openReader,
+});
+
 class ReadingBook {
   const ReadingBook(
+    this.id,
     this.title,
     this.coverUrl,
     this.status,
@@ -11,6 +20,8 @@ class ReadingBook {
     this.startedDate,
   );
 
+  final String id;
+  int? get localId => _localId(id);
   final String title;
   final String? coverUrl;
   final BookReadingStatus status;
@@ -18,11 +29,17 @@ class ReadingBook {
   final String? startedDate;
 }
 
+int? _localId(String id) {
+  final parsed = int.tryParse(id);
+  return parsed != null && parsed > 0 && '$parsed' == id ? parsed : null;
+}
+
 /// Keep manual dates authoritative. A later visit to the last page must not
 /// move a book to a different month when we know when it was finished.
 Map<String, ReadingBook> readingBooks({
   required List<Novel> books,
   required ReadingSessionStore store,
+  LibraryState? history,
   double Function(int)? progressOf,
   int Function(int)? lastReadAt,
 }) {
@@ -44,12 +61,27 @@ Map<String, ReadingBook> readingBooks({
   }
 
   final result = <String, ReadingBook>{};
-  for (final id in {...novels.keys, ...metas.keys, ...latest.keys}) {
+  // A retained last-page position may be the only evidence of completion.
+  final retained = <String, Novel>{};
+  if (history != null) {
+    for (final id in history.visibleReadingIds) {
+      if (novels.containsKey('$id')) continue;
+      final cached = history.cachedNovel(id);
+      if (cached != null) retained['$id'] = cached;
+    }
+  }
+  for (final id in {
+    ...novels.keys,
+    ...retained.keys,
+    ...metas.keys,
+    ...latest.keys,
+  }) {
     final novel = novels[id];
+    final known = novel ?? retained[id];
     final meta = metas[id];
-    final progress = novel == null || meta?.statusOverride != null
+    final progress = known == null || meta?.statusOverride != null
         ? 0.0
-        : progressOf?.call(novel.id) ?? 0.0;
+        : progressOf?.call(known.id) ?? 0.0;
     final status =
         meta?.statusOverride ??
         (meta?.completedDate != null ||
@@ -65,7 +97,7 @@ Map<String, ReadingBook> readingBooks({
     if (status == BookReadingStatus.completed) {
       completedDate = meta?.completedDate;
       if (completedDate == null) {
-        final stamp = novel == null ? 0 : lastReadAt?.call(novel.id) ?? 0;
+        final stamp = known == null ? 0 : lastReadAt?.call(known.id) ?? 0;
         final date =
             finished[id] ??
             (stamp > 0
@@ -75,8 +107,12 @@ Map<String, ReadingBook> readingBooks({
       }
     }
     final custom = id.startsWith('custom:') ? id.substring(7).trim() : '';
+    final cachedId = known == null ? _localId(id) : null;
     result[id] = ReadingBook(
-      novel?.title ?? (custom.isEmpty ? '书籍 #$id' : custom),
+      id,
+      known?.title ??
+          (cachedId == null ? null : history?.cachedNovel(cachedId)?.title) ??
+          (custom.isEmpty ? '书籍 #$id' : custom),
       novel?.coverUrl,
       status,
       completedDate,

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../../engine/catalog.dart';
 import '../library/cover_grid.dart';
 import 'reading_books.dart';
+import 'reading_book_tile.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
@@ -23,6 +24,7 @@ class YohakuStatisticsPage extends StatefulWidget {
     required this.sessionStore,
     required this.books,
     required this.bookProgressOf,
+    this.library,
     this.bookLastReadAt,
     this.profileStore,
     this.legacyTotalSeconds = 0,
@@ -30,6 +32,7 @@ class YohakuStatisticsPage extends StatefulWidget {
   });
 
   final ReadingSessionStore sessionStore;
+  final ReadingLibrary? library;
   final UserProfileStore? profileStore;
   final List<Novel> books;
   final int legacyTotalSeconds;
@@ -110,6 +113,11 @@ class _YohakuStatisticsPageState extends State<YohakuStatisticsPage> {
   String _resolveBookTitle(String bookId) {
     for (final book in widget.books) {
       if (book.id.toString() == bookId) return book.title;
+    }
+    final id = int.tryParse(bookId);
+    if (id != null) {
+      final cached = widget.library?.state.cachedNovel(id);
+      if (cached != null) return cached.title;
     }
     if (bookId.startsWith(_customBookPrefix)) {
       final title = bookId.substring(_customBookPrefix.length).trim();
@@ -201,6 +209,7 @@ class _YohakuStatisticsPageState extends State<YohakuStatisticsPage> {
     final books = readingBooks(
       books: widget.books,
       store: store,
+      history: widget.library?.state,
       progressOf: widget.bookProgressOf,
       lastReadAt: widget.bookLastReadAt,
     );
@@ -274,6 +283,7 @@ class _YohakuStatisticsPageState extends State<YohakuStatisticsPage> {
                       context: context,
                       sessionStore: widget.sessionStore,
                       profileStore: _effectiveProfileStore,
+                      library: widget.library,
                       books: widget.books,
                       bookProgressOf: widget.bookProgressOf,
                       bookLastReadAt: widget.bookLastReadAt,
@@ -483,9 +493,10 @@ class _YohakuStatisticsPageState extends State<YohakuStatisticsPage> {
                 itemCount: completed.length,
                 itemBuilder: (context, index) {
                   final book = completed[index];
-                  return YohakuCoverTile(
-                    title: book.title,
-                    coverUrl: book.coverUrl,
+                  return ReadingBookTile(
+                    book: book,
+                    store: store,
+                    library: widget.library,
                     colors: colors,
                     caption: book.completedDate!
                         .substring(5)

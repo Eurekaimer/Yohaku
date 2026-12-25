@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import '../../engine/catalog.dart';
 import '../library/cover_grid.dart';
 import 'reading_books.dart';
+import 'reading_book_tile.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_spacing.dart';
 import '../theme/app_typography.dart';
@@ -27,6 +28,7 @@ Future<void> showYohakuReadingCardExportSheet({
   required UserProfileStore profileStore,
   required List<Novel> books,
   required int initialYear,
+  ReadingLibrary? library,
   double Function(int)? bookProgressOf,
   int Function(int)? bookLastReadAt,
   int? initialMonth,
@@ -39,6 +41,7 @@ Future<void> showYohakuReadingCardExportSheet({
     builder: (context) => YohakuReadingCardExportSheet(
       sessionStore: sessionStore,
       profileStore: profileStore,
+      library: library,
       books: books,
       bookProgressOf: bookProgressOf,
       bookLastReadAt: bookLastReadAt,
@@ -58,6 +61,7 @@ class YohakuReadingCardExportSheet extends StatefulWidget {
     required this.profileStore,
     required this.books,
     required this.initialYear,
+    this.library,
     this.bookProgressOf,
     this.bookLastReadAt,
     this.initialMonth,
@@ -65,6 +69,7 @@ class YohakuReadingCardExportSheet extends StatefulWidget {
   });
 
   final ReadingSessionStore sessionStore;
+  final ReadingLibrary? library;
   final UserProfileStore profileStore;
   final List<Novel> books;
   final double Function(int)? bookProgressOf;
@@ -214,8 +219,9 @@ class _YohakuReadingCardExportSheetState
     final dailySeconds = <String, int>{};
     final bookSeconds = <String, int>{};
     final books = readingBooks(
-      books: widget.books,
+      books: widget.library?.repository.books ?? widget.books,
       store: widget.sessionStore,
+      history: widget.library?.state,
       progressOf: widget.bookProgressOf,
       lastReadAt: widget.bookLastReadAt,
     );
@@ -705,6 +711,8 @@ class _YohakuReadingCardExportSheetState
                         year: _year,
                         month: _month,
                         summary: summary,
+                        store: widget.sessionStore,
+                        library: widget.library,
                         generatedAt: refNow,
                         showCompleted: _showCompleted,
                         showReading: _showReading,
@@ -821,6 +829,8 @@ class _StationeryReadingCard extends StatelessWidget {
     required this.year,
     required this.month,
     required this.summary,
+    required this.store,
+    required this.library,
     required this.generatedAt,
     required this.showCompleted,
     required this.showReading,
@@ -834,6 +844,8 @@ class _StationeryReadingCard extends StatelessWidget {
   final int year;
   final int month;
   final _ReadingCardSummary summary;
+  final ReadingSessionStore store;
+  final ReadingLibrary? library;
   final DateTime generatedAt;
   final bool showCompleted;
   final bool showReading;
@@ -871,9 +883,10 @@ class _StationeryReadingCard extends StatelessWidget {
             final book = done
                 ? shelf.completed[index]
                 : shelf.reading[index - completed];
-            return YohakuCoverTile(
-              title: book.title,
-              coverUrl: book.coverUrl,
+            return ReadingBookTile(
+              book: book,
+              store: store,
+              library: library,
               colors: colors,
               caption: done ? '读完' : '在读',
               pendingCovers: pendingCovers,
