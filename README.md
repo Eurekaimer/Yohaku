@@ -1,0 +1,59 @@
+# Yohaku
+
+[简体中文](README_ZH.md) | English
+
+A quiet, minimalist, offline-first personal e-book reader for Android — built around typography, breathing room, and full user ownership of books and reading data.
+
+## Core Principles
+
+- **Offline-first & local-only**: Release builds declare zero `INTERNET` permission. No accounts, no online bookshop, no cloud sync, no telemetry, and no startup network calls.
+- **Mature local reading engine**: Local **EPUB**, **TXT** (automatic encoding detection), **ZIP**, and **MOBI/AZW3** reading with horizontal/vertical CJK typography, continuous scroll, ruby text, illustrations, bookmarks, highlights, OpenCC SC/TC conversion, and offline dictionaries.
+- **Quiet paper aesthetic**: Warm paper Light theme (`#FAF9F6`) and soft ink Dark theme (`#171819`) with System follow — structured through typography, spacing, and hairline dividers.
+- **Bundled typography (SIL OFL 1.1)**: **Kalam** for English section headers, **Monaspace Xenon** for tabular statistics & progress metrics, and **LXGW WenKai Screen** (full CJK charset) for titles and default body text.
+- **Full data sovereignty**:
+  - Original EPUB/TXT files are copied into app-managed local storage (with off-isolate SHA-256 duplicate detection) and can always be **exported or shared byte-for-byte** via Android SAF or the system share sheet.
+  - **Editable reading history & annual heatmap**: Every reading session can be inspected, manually added, edited, or deleted — updating statistics and the GitHub-style yearly heatmap immediately.
+  - **Local profile & reading summary cards**: Customize a local display name and avatar to export high-resolution **monthly and yearly reading summary cards**.
+  - **Versioned JSON / ZIP portability**: Export or share reading records as a clean local UTF-8 JSON file (e.g. directly to WeChat via Android FileProvider), or create full ZIP backups with original book files and idempotent merge restore. See [docs/DATA_FORMAT.md](docs/DATA_FORMAT.md).
+
+## Information Architecture
+
+Three quiet top-level views plus a full-screen reader:
+
+1. **Library** — Minimalist vertical list with covers (or typographic placeholders), hairline progress bar, local search (title/author/filename), sort & status filter, local import, and original file export/share.
+2. **Statistics** — Reading duration metrics (today / week / month / year / total / streaks), annual GitHub-style heatmap with year selector, full reading session editor, and monthly/yearly reading summary card export.
+3. **Settings** — Flat grouped settings for Profile, Appearance, Reading defaults, Library management, Data export/import, and About/Licenses.
+
+## Building from Source
+
+Requirements: Flutter SDK (`>= 3.50`, Dart `^3.11.3`), JDK 21, Android SDK (`compileSdk 36`).
+
+```bash
+flutter pub get
+dart format --output=none --set-exit-if-changed lib/core lib/features test
+flutter analyze --no-fatal-infos
+flutter test
+flutter build apk --release --target-platform android-arm64
+```
+
+## Documentation
+
+- [Architecture](docs/ARCHITECTURE.md)
+- [On-Device Storage & Schema](docs/STORAGE.md)
+- [Portable Data Format (JSON & ZIP)](docs/DATA_FORMAT.md)
+- [Third-Party Components & Licenses](docs/THIRD_PARTY.md)
+
+## Acknowledgements
+
+Yohaku is an independent project whose local reading engine builds upon the open-source work of:
+
+- **[mikufoxxx/Wenku8_Flutter](https://github.com/mikufoxxx/Wenku8_Flutter)**
+- **[MewX/light-novel-library_Wenku8_Android](https://github.com/MewX/light-novel-library_Wenku8_Android)**
+
+Deep gratitude to the upstream authors and contributors for their typography and local reader engineering.
+
+## License
+
+Yohaku is licensed under the **GNU General Public License v3.0 or later (GPL-3.0-or-later)**. See [LICENSE](LICENSE) and [NOTICE](NOTICE) for full details.
+
+Bundled fonts (**Kalam**, **Monaspace Xenon**, **LXGW WenKai Screen**) remain under the **SIL Open Font License 1.1**.

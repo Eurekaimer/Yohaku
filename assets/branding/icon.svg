@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Yohaku (余白) minimal hand-drawn vector icon (editable source) -->
+  <rect width="512" height="512" fill="#FFFFFF"/>
+  <g fill="none" stroke="#38495E" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Minimal straw hat silhouette -->
+    <path d="M108 265 C94 218, 150 155, 245 128 C335 104, 412 142, 416 206 C418 242, 396 276, 366 296" fill="#ECE4D0"/>
+    <path d="M168 158 C184 114, 246 96, 294 112 C304 116, 312 122, 318 128" fill="#ECE4D0"/>
+    <!-- Muted dusty-blue hair mass -->
+    <path d="M150 226 C158 176, 218 144, 296 144 C350 144, 386 184, 384 246 C382 288, 366 332, 344 364 C324 388, 302 396, 290 392 C282 372, 288 342, 298 318 C272 332, 232 332, 200 318 C206 346, 198 378, 174 394 C146 382, 118 352, 110 318 C118 294, 138 264, 150 226 Z" fill="#6E85A1"/>
+    <!-- Neck & collar -->
+    <path d="M220 326 C220 352, 206 368, 188 378 L314 378 C294 368, 282 350, 280 324 Z" fill="#FBF2E6"/>
+    <!-- Face contour -->
+    <path d="M196 242 C194 286, 214 326, 250 332 C288 334, 316 296, 322 252 C326 218, 304 196, 264 196 C224 196, 198 214, 196 242 Z" fill="#FBF2E6"/>
+    <!-- Distinctive bangs -->
+    <path d="M262 184 L244 268 L272 246 L296 196"/>
+    <path d="M236 194 L212 246"/>
+    <!-- Expressive sage-green eyes -->
+    <path d="M210 238 Q228 232 244 240" stroke-width="8"/>
+    <rect x="214" y="242" width="26" height="30" rx="8" fill="#7F9E6B" stroke-width="5"/>
+    <path d="M278 248 Q296 244 312 254" stroke-width="8"/>
+    <rect x="280" y="252" width="26" height="30" rx="8" fill="#7F9E6B" stroke-width="5"/>
+    <!-- Cheerful natural smile -->
+    <path d="M240 292 Q256 298 272 296 C270 316, 256 324, 246 320 C238 316, 238 302, 240 292 Z" fill="#E6A58F" stroke-width="5"/>
+  </g>
+</svg>

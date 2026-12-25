@@ -1,0 +1,42 @@
+Yohaku — Minimalist Local E-Book Reader
+
+Copyright (C) 2026 Eurekaimer
+Derived from:
+  - Wenku8_Flutter (https://github.com/mikufoxxx/Wenku8_Flutter)
+    Copyright (C) 2025-2026 mikufoxxx and contributors
+  - Light Novel Library / Wenku8 Android (https://github.com/MewX/light-novel-library_Wenku8_Android)
+    Copyright (C) 2015 MewX
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+The full license text is provided in LICENSE and assets/licenses/GPL-3.0.txt.
+
+Summary of Refactoring Changes (2026-12):
+- Rebranded and refactored as Yohaku, an independent, offline-first,
+  minimalist local e-book reader for Android.
+- Removed all Wenku8 online APIs, account/session handling, online bookshop,
+  reviews, cloud drives/S3 sync, remote updates, online TTS, online font
+  downloads, 3D bookshelf carousel, and liquid-glass shader overlays.
+- Simplified navigation to three core surfaces (Library, Statistics, Settings)
+  with quiet paper-like Light/Dark themes and bundled OFL 1.1 typography
+  (Kalam, Monaspace Xenon, LXGW WenKai Screen).
+- Added original file export/share (SAF + FileProvider), editable ReadingSession
+  history with annual heatmap, and versioned JSON/ZIP data portability
+  (including privacy-safe blog statistics export).
+
+Third-Party Components & Font Licenses:
+Third-party libraries and bundled fonts retain their original copyrights and
+licenses (see docs/THIRD_PARTY.md and assets/licenses/):
+
+- Bundled Fonts (SIL Open Font License 1.1 — separate from GPL):
+  - Kalam (Regular, Bold): Indian Type Foundry — assets/fonts/OFL-Kalam.txt
+  - Monaspace Xenon (Regular, Medium): GitHub Next — assets/fonts/OFL-Monaspace.txt
+  - LXGW WenKai GB Screen 1.530: LXGW & Klee Project Authors — assets/fonts/OFL-LXGWWenKaiScreen.txt
+- OpenCC 1.1.9 dictionaries: BYVoid and contributors, Apache License 2.0 (assets/opencc/).
+- juniversalchardet 2.0.4: Alberto Fernandez / Kohei Taketa / Netscape, MPL 1.1 (third_party/juniversalchardet-2.0.4/).
+- libmobi 0.12 (retained source): Bartek Fabiszewski, LGPL-3.0-or-later (third_party/libmobi/).
+- dart_jieba, dict_reader, blockchain_utils, archive, xml, html, csslib, tategaki,
+  diff_match_patch, crypto, shared_preferences, path_provider: see Flutter license registry.

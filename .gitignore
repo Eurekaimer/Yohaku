@@ -1,0 +1,51 @@
+# Flutter / Dart build & tool artifacts
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.metadata
+.packages
+.pub-cache/
+.pub/
+.fvm/flutter_sdk
+/build/
+/coverage/
+
+# Android / Gradle build artifacts
+/android/.gradle/
+/android/build/
+/android/app/build/
+/android/local.properties
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+*.so
+!android/gradlew
+!android/gradlew.bat
+!android/gradle/wrapper/gradle-wrapper.jar
+
+# Signing credentials (never commit)
+key.properties
+*.keystore
+*.jks
+
+# IDEs & OS files
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+.DS_Store
+**/__pycache__/
+*.pyc
+
+# Local diagnostics & personal scratch files
+/.local-notes/
+/.local-samples/
+/flutter_screenshots/
+/integration_test/
+/test_driver/
+/third_party/libmobi/tests/
+/third_party/juniversalchardet-2.0.4/src/test/
+luckystar_avator.*

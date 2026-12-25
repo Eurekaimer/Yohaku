@@ -1,0 +1,62 @@
+# Yohaku
+
+简体中文 | [English](README.md)
+
+一款极简、轻量、离线优先、数据自主的个人 Android 本地电子书阅读器。
+
+## 核心特性
+
+- **完全离线、纯本地运行**：Release 构建零 `INTERNET` 权限，无账号、无云同步、无遥测，开启飞行模式即可完成导入、阅读、统计、生成总结卡片、导出与分享。
+- **成熟本地阅读引擎**：支持 **EPUB**、**TXT**（自动编码检测）、**ZIP** 及 **MOBI/AZW3** 本地导入阅读，提供横排/竖排/连续滚动、注音与插图、书签与划线笔记、OpenCC 简繁显示转换及离线词典。
+- **克制的纸质排版与配色**：提供暖白纸张浅色（`#FAF9F6`）与柔和墨黑深色（`#171819`）两套主题（支持跟随系统），以留白、字体与细分割线组织信息层级。
+- **内置字体系统（SIL OFL 1.1）**：
+  - **Kalam**：英文一级标题（`Library` / `Statistics` / `Settings`）；
+  - **Monaspace Xenon**：阅读时长、进度百分比、日期与统计数字，等宽对齐；
+  - **LXGW WenKai Screen（完整字符集）**：中文书名、界面与默认正文，同时支持导入自定义字体。
+- **完全自主的数据控制**：
+  - **原文件导出与分享**：导入时默认保存应用内受管副本并执行 SHA-256 去重检测，随时可通过系统文件选择器或分享面板逐字节导出/分享原始 EPUB / TXT 文件。
+  - **可自由修正的阅读记录与年度热力图**：提供 GitHub 风格年度热力图（支持切换年份、点击查看与编辑当日记录），支持手动补录、修改日期/起止时间/时长、删除会话与重读记录。
+  - **本地个人资料与月度/年度总结卡片**：支持纯本地自定义昵称与头像，一键导出高清月度与年度阅读总结卡片图片。
+  - **版本化 JSON / ZIP 数据迁移**：支持本地导出或通过系统分享（如直接发送至微信）阅读记录 JSON，以及包含原文件的完整 ZIP 备份与幂等合并恢复。格式规范见 [docs/DATA_FORMAT.md](docs/DATA_FORMAT.md)。
+
+## 页面结构
+
+三个简洁的一级页面 + 全屏阅读器：
+
+1. **Library（书库）**：纵向极简列表、本地搜索（书名/作者/原文件名）、状态筛选与排序、本地批量导入、原文件导出与分享。
+2. **Statistics（统计）**：今日/本周/本月/本年/累计阅读时长、活跃天数与连续天数、年度热力图、阅读会话增删改、月度/年度总结卡片导出。
+3. **Settings（设置）**：扁平分组列表（个人资料、外观、阅读默认参数、书库管理、数据导入导出、关于与开源许可）。
+
+## 本地构建
+
+环境要求：Flutter SDK（`>= 3.50`，Dart `^3.11.3`）、JDK 21、Android SDK（`compileSdk 36`）。
+
+```bash
+flutter pub get
+dart format --output=none --set-exit-if-changed lib/core lib/features test
+flutter analyze --no-fatal-infos
+flutter test
+flutter build apk --release --target-platform android-arm64
+```
+
+## 文档
+
+- [系统架构](docs/ARCHITECTURE.md)
+- [本地存储与数据结构](docs/STORAGE.md)
+- [便携数据格式规范（JSON & ZIP）](docs/DATA_FORMAT.md)
+- [第三方组件与许可](docs/THIRD_PARTY.md)
+
+## 致谢上游项目
+
+本项目为独立开发与维护，核心本地阅读引擎源自并感谢以下开源项目：
+
+- **[mikufoxxx/Wenku8_Flutter](https://github.com/mikufoxxx/Wenku8_Flutter)**
+- **[MewX/light-novel-library_Wenku8_Android](https://github.com/MewX/light-novel-library_Wenku8_Android)**
+
+感谢原作者及社区贡献者在本地排版与阅读引擎上的扎实工作。
+
+## 开源协议
+
+本项目整体源码采用 **GNU General Public License v3.0 or later（GPL-3.0-or-later）** 开源，详见 [LICENSE](LICENSE) 与 [NOTICE](NOTICE)。
+
+内置字体（Kalam、Monaspace Xenon、LXGW WenKai Screen）维持各自的 **SIL Open Font License 1.1** 协议。

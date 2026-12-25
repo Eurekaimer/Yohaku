@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- Yohaku (余白) monochrome vector icon (for Android Themed Icon / print) -->
+  <g fill="none" stroke="#38495E" stroke-width="8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M150 226 C158 176, 218 144, 296 144 C350 144, 386 184, 384 246 C382 288, 366 332, 344 364"/>
+    <path d="M150 226 C138 264, 118 294, 110 318 C118 352, 146 382, 174 394"/>
+    <path d="M196 242 C194 286, 214 326, 250 332 C288 334, 316 296, 322 252"/>
+    <path d="M262 184 L244 268 L272 246 L296 196"/>
+    <path d="M236 194 L212 246"/>
+    <path d="M210 238 Q228 232 244 240" stroke-width="10"/>
+    <rect x="215" y="244" width="24" height="26" rx="7" fill="#38495E"/>
+    <path d="M278 248 Q296 244 312 254" stroke-width="10"/>
+    <rect x="281" y="254" width="24" height="26" rx="7" fill="#38495E"/>
+    <path d="M240 292 Q256 298 272 296 C270 316, 256 324, 246 320 C238 316, 238 302, 240 292 Z"/>
+    <path d="M222 330 L218 364"/>
+    <path d="M278 326 L284 364"/>
+  </g>
+</svg>
