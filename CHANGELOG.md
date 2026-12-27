@@ -2,6 +2,12 @@
 
 All notable changes to **Yohaku** are documented in this file.
 
+## 1.3.2
+
+- Reduced the standalone ARM64 APK from about 45 MB to 20 MB. Android extracts native libraries during installation, so installed size does not shrink by the same amount.
+- The bundled WenKai font now covers GB 2312, common traditional characters, kana and interface text. Other characters use system fonts. Import the full font for consistent rare glyphs.
+- Faster Simplified-to-Traditional Chinese conversion. Interface text now switches languages immediately without a character-by-character animation.
+
 ## 1.3.1
 
 - Long-press a book in this month's finished list or a monthly or yearly card to delete its history across all months, even after removing the book from Library. Books still in Library can also be opened or edited there.
