@@ -1,5 +1,5 @@
 enum AppTypeface {
-  lxgwWenKai('霞鹜文楷屏幕版', 'LXGWWenKaiScreen'),
+  lxgwWenKai('文楷精简版', 'YohakuWenKai'),
   system('系统字体', null);
 
   const AppTypeface(this.label, this.family);

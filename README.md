@@ -15,7 +15,7 @@ A quiet, minimalist, offline-first personal e-book reader for Android — built 
 - **Offline-first & local-only**: Release builds declare zero `INTERNET` permission. No accounts, no online bookshop, no cloud sync, no telemetry, and no startup network calls.
 - **Mature local reading engine**: Local **EPUB**, **TXT** (automatic encoding detection), **ZIP**, and **MOBI/AZW3** reading with horizontal/vertical CJK typography, continuous scroll, ruby text, illustrations, bookmarks, highlights, OpenCC SC/TC conversion, and offline dictionaries.
 - **Quiet paper aesthetic**: Warm paper Light theme (`#FAF9F6`) and soft ink Dark theme (`#171819`) with System follow — structured through typography, spacing, and hairline dividers.
-- **Bundled typography (SIL OFL 1.1)**: **Kalam** for English section headers, **Monaspace Xenon** for tabular statistics & progress metrics, and **LXGW WenKai Screen** (full CJK charset) for titles and default body text.
+- **Bundled typography (SIL OFL 1.1)**: **Kalam** for English section headers, **Monaspace Xenon** for tabular metrics, and **Yohaku WenKai** (a subset of LXGW WenKai GB Screen) for titles and default body text. The subset covers GB 2312, common traditional forms, kana and UI text. Other characters use system fallback; import the full font for consistent rare glyphs.
 - **Full data sovereignty**:
   - Original EPUB/TXT files are copied into app-managed local storage (with off-isolate SHA-256 duplicate detection) and can always be **exported or shared byte-for-byte** via Android SAF or the system share sheet.
   - **Editable reading history & annual heatmap**: Every reading session can be inspected, manually added, edited, or deleted — updating statistics and the GitHub-style yearly heatmap immediately.
@@ -66,4 +66,4 @@ Deep gratitude to the upstream authors and contributors for their typography and
 
 Yohaku is licensed under the **GNU General Public License v3.0 or later (GPL-3.0-or-later)**. See [LICENSE](LICENSE) and [NOTICE](NOTICE) for full details.
 
-Bundled fonts (**Kalam**, **Monaspace Xenon**, **LXGW WenKai Screen**) remain under the **SIL Open Font License 1.1**.
+Bundled fonts (**Kalam**, **Monaspace Xenon**, **Yohaku WenKai**) remain under the **SIL Open Font License 1.1**.

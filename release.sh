@@ -59,7 +59,8 @@ for target in "${targets[@]}"; do
     source_file=build/app/outputs/bundle/release/app-release.aab
     file="$prefix-release.aab"
   else
-    flutter build apk --release --target-platform "$platform"
+    ORG_GRADLE_PROJECT_yohakuCompressNativeLibs=true \
+      flutter build apk --release --target-platform "$platform"
     source_file=build/app/outputs/flutter-apk/app-release.apk
     file="$prefix-$abi-release.apk"
     permissions=$("$aapt2" dump permissions "$source_file")

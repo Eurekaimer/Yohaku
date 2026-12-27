@@ -16,7 +16,7 @@ void registerAppLicenses() {
       'Kalam': 'Kalam · Indian Type Foundry (SIL OFL 1.1)',
       'Monaspace': 'Monaspace Xenon · GitHub Next (SIL OFL 1.1)',
       'LXGWWenKaiScreen':
-          'LXGW WenKai GB Screen · LXGW / Klee Project (SIL OFL 1.1)',
+          'Yohaku WenKai · LXGW WenKai GB Screen subset (LXGW / Klee Project, SIL OFL 1.1)',
     }.entries) {
       yield LicenseEntryWithLineBreaks([
         entry.value,

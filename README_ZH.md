@@ -18,7 +18,7 @@
 - **内置字体系统（SIL OFL 1.1）**：
   - **Kalam**：英文一级标题（`Library` / `Statistics` / `Settings`）；
   - **Monaspace Xenon**：阅读时长、进度百分比、日期与统计数字，等宽对齐；
-  - **LXGW WenKai Screen（完整字符集）**：中文书名、界面与默认正文，同时支持导入自定义字体。
+  - **文楷精简版**：基于 LXGW WenKai GB Screen，保留 GB 2312、常用繁体、假名和界面用字。其他字由系统字体补足；需要统一生僻字字形时可导入完整字体。
 - **完全自主的数据控制**：
   - **原文件导出与分享**：导入时默认保存应用内受管副本并执行 SHA-256 去重检测，随时可通过系统文件选择器或分享面板逐字节导出/分享原始 EPUB / TXT 文件。
   - **可自由修正的阅读记录与年度热力图**：提供 GitHub 风格年度热力图（支持切换年份、点击查看与编辑当日记录），支持手动补录、修改日期/起止时间/时长、删除会话与重读记录。
@@ -69,4 +69,4 @@ flutter test
 
 本项目整体源码采用 **GNU General Public License v3.0 or later（GPL-3.0-or-later）** 开源，详见 [LICENSE](LICENSE) 与 [NOTICE](NOTICE)。
 
-内置字体（Kalam、Monaspace Xenon、LXGW WenKai Screen）维持各自的 **SIL Open Font License 1.1** 协议。
+内置字体（Kalam、Monaspace Xenon、文楷精简版）维持各自的 **SIL Open Font License 1.1** 协议。

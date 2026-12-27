@@ -60,6 +60,11 @@ android {
         }
     }
 
+    // Standalone downloads trade install-time extraction for smaller APKs.
+    if (providers.gradleProperty("yohakuCompressNativeLibs").orNull == "true") {
+        packaging.jniLibs.useLegacyPackaging = true
+    }
+
     // Match native document import libraries to the selected Flutter targets.
     val targets = project.findProperty("target-platform")?.toString()
     if (targets != null) {

@@ -5,11 +5,11 @@ import 'package:flutter/material.dart';
 /// Yohaku unified typography tokens.
 /// - Kalam: handwritten English primary section titles only.
 /// - MonaspaceXenon: tabular reading numbers, percentages, dates, technical info.
-/// - LXGWWenKaiScreen: Chinese/Japanese titles, UI text, and default reader body.
+/// - YohakuWenKai: WenKai subset for UI text and the default reader body.
 abstract final class YohakuTypography {
   static const String displayHandwritten = 'Kalam';
   static const String monoMetrics = 'MonaspaceXenon';
-  static const String bodyCjk = 'LXGWWenKaiScreen';
+  static const String bodyCjk = 'YohakuWenKai';
 
   /// Safe fallback chain covering SC, TC, Japanese kana/kanji, symbols, Emoji.
   static const List<String> cjkFallback = <String>[

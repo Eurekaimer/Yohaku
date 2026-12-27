@@ -1003,7 +1003,7 @@ class _YohakuSettingsPageState extends State<YohakuSettingsPage> {
               const SizedBox(height: YohakuSpacing.xs),
               Text(
                 '本应用源码依据 GNU General Public License v3.0 or later (GPL-3.0-or-later) 开源发布，完整保留上游版权与许可声明。\n'
-                '内置字体 Kalam、Monaspace Xenon 与霞鹜文楷屏幕版（LXGW WenKai Screen）均采用 SIL Open Font License 1.1 (OFL-1.1) 许可。',
+                '内置字体 Kalam、Monaspace Xenon 与文楷精简版（基于 LXGW WenKai GB Screen）均采用 SIL Open Font License 1.1 (OFL-1.1) 许可。',
                 style: YohakuTypography.caption(colors.secondaryText),
               ),
             ],

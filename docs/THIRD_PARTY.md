@@ -10,7 +10,7 @@ Yohaku整体源码采用 **GNU General Public License v3.0 or later（GPL-3.0-or
 
 - **Kalam**（Regular / Bold）— Indian Type Foundry，完整许可见 [OFL-Kalam.txt](../assets/fonts/OFL-Kalam.txt)。
 - **Monaspace Xenon**（Regular / Medium）— GitHub Next，完整许可见 [OFL-Monaspace.txt](../assets/fonts/OFL-Monaspace.txt)。
-- **LXGW WenKai GB Screen 1.530**（完整字符集，未裁剪）— LXGW & Klee Project Authors，完整许可见 [OFL-LXGWWenKaiScreen.txt](../assets/fonts/OFL-LXGWWenKaiScreen.txt)。
+- **Yohaku WenKai**（由 LXGW WenKai GB Screen 1.530 裁剪并改名，保留 GB 2312、常用繁体、假名和界面用字）— LXGW & Klee Project Authors，完整许可见 [OFL-LXGWWenKaiScreen.txt](../assets/fonts/OFL-LXGWWenKaiScreen.txt)。
 
 ## 原生库与核心依赖
 

@@ -22,7 +22,7 @@ Summary of Refactoring Changes (2026-12):
   downloads, 3D bookshelf carousel, and liquid-glass shader overlays.
 - Simplified navigation to three core surfaces (Library, Statistics, Settings)
   with quiet paper-like Light/Dark themes and bundled OFL 1.1 typography
-  (Kalam, Monaspace Xenon, LXGW WenKai Screen).
+  (Kalam, Monaspace Xenon, Yohaku WenKai).
 - Added original file export/share (SAF + FileProvider), editable ReadingSession
   history with annual heatmap, and versioned JSON/ZIP data portability
   (including privacy-safe blog statistics export).
@@ -34,7 +34,7 @@ licenses (see docs/THIRD_PARTY.md and assets/licenses/):
 - Bundled Fonts (SIL Open Font License 1.1 — separate from GPL):
   - Kalam (Regular, Bold): Indian Type Foundry — assets/fonts/OFL-Kalam.txt
   - Monaspace Xenon (Regular, Medium): GitHub Next — assets/fonts/OFL-Monaspace.txt
-  - LXGW WenKai GB Screen 1.530: LXGW & Klee Project Authors — assets/fonts/OFL-LXGWWenKaiScreen.txt
+  - Yohaku WenKai, subset of LXGW WenKai GB Screen 1.530: LXGW & Klee Project Authors — assets/fonts/OFL-LXGWWenKaiScreen.txt
 - OpenCC 1.1.9 dictionaries: BYVoid and contributors, Apache License 2.0 (assets/opencc/).
 - juniversalchardet 2.0.4: Alberto Fernandez / Kohei Taketa / Netscape, MPL 1.1 (third_party/juniversalchardet-2.0.4/).
 - libmobi 0.12 (retained source): Bartek Fabiszewski, LGPL-3.0-or-later (third_party/libmobi/).

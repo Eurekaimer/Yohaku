@@ -131,8 +131,8 @@ class _FontSettingsPageState extends State<FontSettingsPage> {
               _fontTile(
                 colors: colors,
                 id: AppTypeface.lxgwWenKai.name,
-                title: '霞鹜文楷屏幕版（默认）',
-                subtitle: 'LXGW WenKai GB Screen · SIL OFL 1.1',
+                title: '文楷精简版（默认）',
+                subtitle: 'GB 2312、常用繁体与假名，其他字由系统字体补足',
                 fontFamily: AppTypeface.lxgwWenKai.family,
                 selected: current == AppTypeface.lxgwWenKai.name ||
                     current == followAppFont,
