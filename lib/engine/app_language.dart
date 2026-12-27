@@ -1,7 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'dart:math' as math;
 
 enum AppLanguage {
   system('跟随系统', null),
@@ -44,7 +43,7 @@ abstract final class ChineseText {
         for (final name in names)
           rootBundle.loadString('assets/opencc/$name.txt'),
       ]);
-      return compute(_readSearchLexicon, sources);
+      return compute(_readLexicon, sources);
     }());
     return lexicon.convert(source);
   }
@@ -120,77 +119,84 @@ List<String> _readerParagraphs(
 ];
 
 class _Lexicon {
-  _Lexicon(this.words) {
-    for (final key in words.keys) {
-      final head = key.codeUnitAt(0);
-      if ((_longest[head] ?? 0) < key.length) _longest[head] = key.length;
-    }
-  }
-  final Map<String, String> words;
+  final _characters = <int, String>{};
+  final _phrases = <String, String>{};
   final _longest = <int, int>{};
-  String convert(String input, {bool preserveOffsets = false}) {
-    final out = StringBuffer();
-    for (var i = 0; i < input.length;) {
-      final bound = (_longest[input.codeUnitAt(i)] ?? 0).clamp(
-        0,
-        input.length - i,
-      );
-      String? value;
-      var length = bound;
-      for (; length > 0; length--) {
-        value = words[input.substring(i, i + length)];
-        if (value != null && (!preserveOffsets || value.length == length)) {
-          break;
-        }
-        value = null;
-      }
-      if (value == null) {
-        out.writeCharCode(input.codeUnitAt(i++));
-      } else {
-        out.write(value);
-        i += length;
-      }
+
+  // Index by two UTF-16 units so ordinary prose rarely needs a substring.
+  static int _prefix(String text, int i) =>
+      (text.codeUnitAt(i) << 16) | text.codeUnitAt(i + 1);
+
+  void add(String key, String value) {
+    if (key.length == 1) {
+      _characters[key.codeUnitAt(0)] ??= value;
+      return;
     }
+    _phrases[key] ??= value;
+    final prefix = _prefix(key, 0);
+    if ((_longest[prefix] ?? 0) < key.length) _longest[prefix] = key.length;
+  }
+
+  String convert(String input, {bool preserveOffsets = false}) {
+    StringBuffer? out;
+    var start = 0;
+    for (var i = 0; i < input.length;) {
+      String? value;
+      var length = 1;
+      if (_phrases.isNotEmpty && i + 1 < input.length) {
+        final max = _longest[_prefix(input, i)];
+        if (max != null) {
+          length = max.clamp(1, input.length - i);
+          for (; length > 1; length--) {
+            value = _phrases[input.substring(i, i + length)];
+            if (value != null && (!preserveOffsets || value.length == length)) {
+              break;
+            }
+          }
+        }
+      }
+      if (length == 1) value = _characters[input.codeUnitAt(i)];
+      if (value == null || (preserveOffsets && value.length != length)) {
+        i++;
+        continue;
+      }
+      out ??= StringBuffer();
+      if (start < i) out.write(input.substring(start, i));
+      out.write(value);
+      i += length;
+      start = i;
+    }
+    if (out == null) return input;
+    if (start < input.length) out.write(input.substring(start));
     return out.toString();
   }
 }
 
-_Lexicon _readSearchLexicon(List<String> sources) {
-  final words = <String, String>{};
+_Lexicon _readLexicon(List<String> sources) {
+  final lexicon = _Lexicon();
   for (final source in sources) {
     for (final line in source.split('\n')) {
       if (line.isEmpty || line.startsWith('#')) continue;
       final fields = line.trim().split('\t');
-      if (fields.length == 2) {
-        words.putIfAbsent(fields[0], () => fields[1].split(' ').first);
-      }
+      if (fields.length != 2) continue;
+      final forms = fields[1];
+      final space = forms.indexOf(' ');
+      lexicon.add(fields[0], space < 0 ? forms : forms.substring(0, space));
     }
   }
-  return _Lexicon(words);
+  return lexicon;
 }
 
 Map<String, _Lexicon> _readLexicons(Map<String, String> sources) {
-  Map<String, String> read(List<String> names) {
-    final words = <String, String>{};
-    for (final name in names) {
-      for (final line in sources[name]!.split('\n')) {
-        if (line.isEmpty || line.startsWith('#')) continue;
-        final fields = line.trim().split('\t');
-        if (fields.length == 2) {
-          words.putIfAbsent(fields[0], () => fields[1].split(' ').first);
-        }
-      }
-    }
-    return words;
-  }
-
   return {
-    'standard': _Lexicon(read(['STPhrases', 'STCharacters'])),
-    'TW': _Lexicon(read(['TWVariants'])),
-    'HK': _Lexicon(read(['HKVariants'])),
-    'phrases': _Lexicon(
-      read(['TWPhrasesIT', 'TWPhrasesName', 'TWPhrasesOther']),
-    ),
+    'standard': _readLexicon([sources['STPhrases']!, sources['STCharacters']!]),
+    'TW': _readLexicon([sources['TWVariants']!]),
+    'HK': _readLexicon([sources['HKVariants']!]),
+    'phrases': _readLexicon([
+      sources['TWPhrasesIT']!,
+      sources['TWPhrasesName']!,
+      sources['TWPhrasesOther']!,
+    ]),
   };
 }
 
@@ -200,7 +206,7 @@ String appText(BuildContext context, String value) => ChineseText.convert(
 );
 
 /// All ordinary app labels share the locale; book source data stays unchanged.
-class AppText extends StatefulWidget {
+class AppText extends StatelessWidget {
   const AppText(
     this.data, {
     super.key,
@@ -232,139 +238,24 @@ class AppText extends StatefulWidget {
   final TextWidthBasis? textWidthBasis;
   final TextHeightBehavior? textHeightBehavior;
   final Color? selectionColor;
-  @override
-  State<AppText> createState() => _AppTextState();
-}
-
-class _AppTextState extends State<AppText> with SingleTickerProviderStateMixin {
-  AnimationController? _motion;
-  String? _region, _value;
-  List<String> _from = const [], _to = const [];
-  List<double> _delays = const [];
-  int _generation = 0;
-  void _sync() {
-    final region = chineseLocale(
-      Localizations.maybeLocaleOf(context),
-    ).countryCode;
-    final next = appText(context, widget.data);
-    if (_region != null &&
-        _region != region &&
-        widget.data.length <= 512 &&
-        !MediaQuery.disableAnimationsOf(context) &&
-        TickerMode.valuesOf(context).enabled) {
-      _from = (_value ?? next).characters.toList();
-      _to = next.characters.toList();
-      final random = math.Random(widget.data.hashCode ^ ++_generation);
-      _delays = List.generate(
-        math.max(_from.length, _to.length),
-        (_) => random.nextDouble() * .52,
-      );
-      (_motion ??= AnimationController(
-        vsync: this,
-        duration: const Duration(milliseconds: 780),
-      )).forward(from: 0);
-    } else if (_value != next ||
-        _region != region ||
-        MediaQuery.disableAnimationsOf(context)) {
-      _motion?.stop();
-      _motion?.value = 1;
-    }
-    _region = region;
-    _value = next;
-  }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _sync();
-  }
-
-  @override
-  void didUpdateWidget(AppText oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    _sync();
-  }
-
-  @override
-  void dispose() {
-    _motion?.dispose();
-    super.dispose();
-  }
-
-  Widget _text({InlineSpan? span}) {
-    final label = widget.semanticsLabel == null
+  Widget build(BuildContext context) => Text(
+    appText(context, data),
+    style: style,
+    strutStyle: strutStyle,
+    textAlign: textAlign,
+    textDirection: textDirection,
+    locale: locale,
+    softWrap: softWrap,
+    overflow: overflow,
+    textScaler: textScaler,
+    maxLines: maxLines,
+    semanticsLabel: semanticsLabel == null
         ? null
-        : appText(context, widget.semanticsLabel!);
-    if (span == null) {
-      return Text(
-        _value ?? appText(context, widget.data),
-        style: widget.style,
-        strutStyle: widget.strutStyle,
-        textAlign: widget.textAlign,
-        textDirection: widget.textDirection,
-        locale: widget.locale,
-        softWrap: widget.softWrap,
-        overflow: widget.overflow,
-        textScaler: widget.textScaler,
-        maxLines: widget.maxLines,
-        semanticsLabel: label,
-        textWidthBasis: widget.textWidthBasis,
-        textHeightBehavior: widget.textHeightBehavior,
-        selectionColor: widget.selectionColor,
-      );
-    }
-    return Text.rich(
-      span,
-      style: widget.style,
-      strutStyle: widget.strutStyle,
-      textAlign: widget.textAlign,
-      textDirection: widget.textDirection,
-      locale: widget.locale,
-      softWrap: widget.softWrap,
-      overflow: widget.overflow,
-      textScaler: widget.textScaler,
-      maxLines: widget.maxLines,
-      semanticsLabel: label ?? _value,
-      textWidthBasis: widget.textWidthBasis,
-      textHeightBehavior: widget.textHeightBehavior,
-      selectionColor: widget.selectionColor,
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final motion = _motion;
-    if (motion == null || motion.value == 1) return _text();
-    return AnimatedBuilder(
-      animation: motion,
-      builder: (context, _) {
-        if (motion.value == 1) return _text();
-        final color =
-            widget.style?.color ??
-            DefaultTextStyle.of(context).style.color ??
-            Theme.of(context).colorScheme.onSurface;
-        return _text(
-          span: TextSpan(
-            children: [
-              for (var i = 0; i < _delays.length; i++)
-                _character(i, motion.value, color),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  InlineSpan _character(int i, double clock, Color color) {
-    final t = ((clock - _delays[i]) / .48).clamp(0.0, 1.0);
-    final alpha = (t < .5 ? 1 - t * 1.84 : .08 + (t - .5) * 1.84).clamp(
-      .08,
-      1.0,
-    );
-    final chars = t < .5 ? _from : _to;
-    return TextSpan(
-      text: i < chars.length ? chars[i] : '',
-      style: TextStyle(color: color.withValues(alpha: color.a * alpha)),
-    );
-  }
+        : appText(context, semanticsLabel!),
+    textWidthBasis: textWidthBasis,
+    textHeightBehavior: textHeightBehavior,
+    selectionColor: selectionColor,
+  );
 }
